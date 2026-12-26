@@ -17,6 +17,11 @@
   let busy = $state(false);
   let error = $state('');
   let problem = $derived(form.found ? choiceProblem(form.choice) : '');
+  // A closed select cuts off a long name on a phone, so the chosen one is written out under it.
+  const longName = (id: number) => {
+    const chosen = form.found?.profiles.find((p) => p.id === id)?.name ?? '';
+    return chosen.length > 24 ? chosen : '';
+  };
 
   async function connect(event?: SubmitEvent) {
     event?.preventDefault();
@@ -94,12 +99,14 @@
           <option value={0} disabled>Choose</option>
           {#each form.found.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
         </select>
+        {#if longName(form.choice.guest_profile)}<small class="full-name" aria-hidden="true">{longName(form.choice.guest_profile)}</small>{/if}
       </label>
       <label>Main quality
         <select bind:value={form.choice.main_profile}>
           <option value={0} disabled>Choose</option>
           {#each form.found.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
         </select>
+        {#if longName(form.choice.main_profile)}<small class="full-name" aria-hidden="true">{longName(form.choice.main_profile)}</small>{/if}
       </label>
     </div>
     {#if problem}<p class="note" role="status">{problem}</p>{/if}

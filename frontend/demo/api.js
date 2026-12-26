@@ -1,6 +1,7 @@
 // A pretend backend for `npm run demo`: answers the same /api calls as the real one, from memory.
 // Nothing is saved: restarting the demo starts over. No media server is needed or contacted.
 import { CREW, TITLES } from './data.js';
+import guide from './guide.json' with { type: 'json' };
 
 const GB = 1e9;
 const ago = (hours) => new Date(Date.now() - hours * 3600e3).toISOString();
@@ -165,6 +166,8 @@ export function createDemo() {
       delete u.ask;
       return ok({ guest_libraries: true, warning: '' });
     }],
+    ['GET /admin/guide', () => ok(guide)],
+    ['GET /admin/guide.pdf', () => no(501, 'The demo makes no PDF: that is the backend\'s job.')],
     ['GET /admin/jellyfin-users', () => ok([{ jellyfin_id: 'demo-9', name: 'Juno' }])],
     ['GET /admin/recommendations', () => ok([{ id: 1, media_type: 'movie', title: 'Copper Canyon', note: 'Everyone should see this one.', tmdb_id: 104, tvdb_id: null, state: 'pending', created_at: ago(8), decided_at: null, user_name: 'Theo' }])],
     ['GET /admin/season-asks', () => ok([])],

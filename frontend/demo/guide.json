@@ -1,0 +1,191 @@
+[
+ {
+  "cover": true,
+  "label": "",
+  "title": "Welcome aboard",
+  "blocks": [
+   {
+    "kind": "text",
+    "text": "Watch movies and shows from the server's library, and ask for anything that's missing.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "steps",
+    "text": "",
+    "title": "",
+    "url": "",
+    "items": [
+     "Add Spyglass to your phone",
+     "Get the app to watch on"
+    ]
+   }
+  ]
+ },
+ {
+  "cover": false,
+  "label": "Step 1 of 2",
+  "title": "Add Spyglass to your phone",
+  "blocks": [
+   {
+    "kind": "text",
+    "text": "Tap this button. On iPhone, open it in **Safari**.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "button",
+    "text": "Open Spyglass",
+    "title": "",
+    "url": "https://spyglass.example.com",
+    "items": []
+   },
+   {
+    "kind": "address",
+    "text": "https://spyglass.example.com",
+    "title": "",
+    "url": "https://spyglass.example.com",
+    "items": []
+   },
+   {
+    "kind": "steps",
+    "text": "",
+    "title": "",
+    "url": "",
+    "items": [
+     "Follow the steps on screen to add Spyglass to your home screen.",
+     "Open Spyglass from its new icon.",
+     "Sign in with the username and password from your Jellyfin Admin."
+    ]
+   }
+  ]
+ },
+ {
+  "cover": false,
+  "label": "Step 2 of 2",
+  "title": "Get the app to watch on",
+  "blocks": [
+   {
+    "kind": "button",
+    "text": "iPhone or iPad: get Swiftfin",
+    "title": "",
+    "url": "https://apps.apple.com/app/swiftfin/id1604098728",
+    "items": []
+   },
+   {
+    "kind": "outline",
+    "text": "Android: get Jellyfin",
+    "title": "",
+    "url": "https://play.google.com/store/apps/details?id=org.jellyfin.mobile",
+    "items": []
+   },
+   {
+    "kind": "text",
+    "text": "When the app asks for a server, enter:",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "address",
+    "text": "https://jellyfin.example.com",
+    "title": "",
+    "url": "https://jellyfin.example.com",
+    "items": []
+   },
+   {
+    "kind": "text",
+    "text": "Sign in with the **same username and password** as Spyglass.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "muted",
+    "text": "On iPhone, the Jellyfin app works too.",
+    "title": "",
+    "url": "https://apps.apple.com/app/jellyfin-mobile/id1480192618",
+    "items": []
+   },
+   {
+    "kind": "card",
+    "text": "Search in Spyglass. If the server has it, press **Play in Jellyfin**. If not, request it.",
+    "title": "You're all set",
+    "url": "",
+    "items": []
+   }
+  ]
+ },
+ {
+  "cover": false,
+  "label": "Good to know",
+  "title": "Your storage space",
+  "blocks": [
+   {
+    "kind": "text",
+    "text": "You get your own space on the server for things you request. Anything already in the library is free to watch and doesn't use it.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "text",
+    "text": "Open **Quarters** in Spyglass to see how much you've used. Done with something? Tap **Remove** there to get the space back.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "card",
+    "text": "In Quarters, tap **Ask for more space**. The answer will show up in your **Log**.",
+    "title": "Need more space?",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "warning",
+    "text": "Other people on the server can find and watch them, and some apps show them on the home screen.",
+    "title": "Your requests aren't private",
+    "url": "",
+    "items": []
+   }
+  ]
+ },
+ {
+  "cover": false,
+  "label": "Extras",
+  "title": "Watch on your TV",
+  "blocks": [
+   {
+    "kind": "card",
+    "text": "**Apple TV:** Swiftfin\n**Fire TV or Android TV:** Jellyfin",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "text",
+    "text": "Connect the app just like in step 2.",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "heading",
+    "text": "If something's not working",
+    "title": "",
+    "url": "",
+    "items": []
+   },
+   {
+    "kind": "card",
+    "text": "**A movie or show has a problem:** tap **Flare** in Spyglass.\n**Anything else:** contact your Jellyfin Admin.",
+    "title": "",
+    "url": "",
+    "items": []
+   }
+  ]
+ }
+]

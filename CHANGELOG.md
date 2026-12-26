@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (2026-12-26)
+
+- Fixed: "Save as PDF" in the guest guide did nothing in the app on an iPhone's home screen. Spyglass now makes the PDF
+  itself: phones open the share sheet, computers download it.
+- Setup wizard on phones: long quality profile names are readable, and the HTTPS note agrees with the error below it
+
 ## 1.0.1 (2026-12-26)
 
 - Fixed: copying `.env.example` unchanged and finishing setup over plain http left nobody able to sign in. The two

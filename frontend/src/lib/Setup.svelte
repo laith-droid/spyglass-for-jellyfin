@@ -167,7 +167,7 @@
           </label>
         {/if}
         {#if !secure}
-          <p class="note warn">You opened Spyglass without HTTPS. It works, but phones can't install it or get notifications. If you plan to use HTTPS, open Spyglass at that address and finish setup there.</p>
+          <p class="note warn">You opened Spyglass without HTTPS, so phones can't install it or get notifications. If you plan to use HTTPS, open Spyglass at that address and finish setup there.</p>
         {/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <div class="nav">
@@ -202,6 +202,12 @@
   .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--jelly-blue); }
   .code { text-align: center; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
   .panel :global(.pair) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+  .panel :global(.full-name) { display: none; overflow-wrap: anywhere; }
+  /* Phones: one quality select per row, with long names written out in full. */
+  @media (max-width: 759px) {
+    .panel :global(.pair) { grid-template-columns: minmax(0, 1fr); }
+    .panel :global(.full-name) { display: block; }
+  }
   .panel :global(.nav) { display: flex; justify-content: space-between; gap: 0.8rem; margin-top: 0.3rem; }
   .panel :global(.nav .btn:not(.primary)) { background-color: var(--deep); }
   .panel :global(.nav .primary) { flex: 1; max-width: 15rem; }

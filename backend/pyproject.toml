@@ -11,6 +11,7 @@ dependencies = [
   "itsdangerous>=2.2.0",
   "pywebpush>=2.5.0",
   "cryptography>=43",
+  "fpdf2>=2.8",
 ]
 
 [dependency-groups]

@@ -7,11 +7,12 @@ Every route depends on `AdminUser`, so guests get 403 and signed-out callers 401
 import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from pydantic import AfterValidator, BaseModel, Field
 
-from app import admin, arrival, calibrate, db, library_access, new_users, promote, push
+from app import admin, arrival, calibrate, db, guide, library_access, new_users, promote, push
 from app.api.auth import get_jellyfin, jellyfin_failed
 from app.api.estimate import get_arrs
 from app.api.recommendations import RecommendationOut
@@ -479,3 +480,50 @@ def decline(rec_id: int, admin_user: AdminUser, conn: DB) -> AdminRecommendation
     except admin.NotApproved as exc:
         raise HTTPException(exc.status_code, exc.reason) from None
     return _rec_out(row)
+
+
+def _guide_url(value: str) -> str:
+    """A plain web address the guide can print and link to."""
+    value = value.strip().rstrip("/")
+    try:
+        parts = urlsplit(value)
+        _ = parts.port
+    except ValueError:
+        raise ValueError("not a valid address") from None
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+        raise ValueError("must be a plain http:// or https:// address")
+    if not value.isascii() or not value.isprintable() or " " in value:
+        raise ValueError("must be a plain http:// or https:// address")
+    return value
+
+
+GuideUrl = Annotated[str, Query(max_length=200), AfterValidator(_guide_url)]
+
+
+def guide_details(
+    _admin: AdminUser,
+    connection: Literal["tailscale", "web"],
+    spyglass: GuideUrl,
+    jellyfin: GuideUrl,
+    device: Annotated[str, Query(max_length=63, pattern=r"^[A-Za-z0-9_-]*$")] = "",
+) -> guide.Details:
+    if connection == "tailscale" and not device:
+        raise HTTPException(422, "Enter the server's name in Tailscale")
+    return guide.Details(connection=connection, device=device, spyglass=spyglass, jellyfin=jellyfin)
+
+
+GuideDetails = Annotated[guide.Details, Depends(guide_details)]
+
+
+@router.get("/guide")
+def guide_pages(details: GuideDetails) -> list[guide.Page]:
+    """The guest guide's pages, for the preview. Nothing is stored."""
+    return guide.pages(details)
+
+
+@router.get("/guide.pdf")
+def guide_pdf(details: GuideDetails) -> Response:
+    """The same pages as a PDF to send to a guest."""
+    name = 'attachment; filename="Spyglass guest guide.pdf"'
+    headers = {"Content-Disposition": name, "Cache-Control": "no-store"}
+    return Response(guide.pdf(details), media_type="application/pdf", headers=headers)

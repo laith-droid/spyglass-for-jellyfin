@@ -89,10 +89,9 @@
     }
   });
 
-  // The guest guide takes the whole page, so it prints as the guide alone.
+  // The guest guide takes the whole page.
   const atGuide = () => location.hash === '#/guide';
   let guideOpen = $state(atGuide());
-  // Banners and the welcome cards stay off it, or they would print into a guest's PDF.
   let guide = $derived(guideOpen && !tv && me !== null && me !== 'loading' && me.role === 'admin');
 
   let signOutError = $state('');

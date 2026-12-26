@@ -742,6 +742,44 @@ export function setDeckSetting(showName: boolean): Promise<{ show_name: boolean 
   });
 }
 
+// Guest guide (admins).
+
+export interface GuideBlock {
+  kind: 'text' | 'muted' | 'button' | 'outline' | 'steps' | 'card' | 'warning' | 'bubble' | 'address' | 'heading';
+  /** **Double asterisks** mark bold. */
+  text: string;
+  title: string;
+  url: string;
+  items: string[];
+}
+
+export interface GuidePage {
+  cover: boolean;
+  label: string;
+  title: string;
+  blocks: GuideBlock[];
+}
+
+export interface GuideDetails {
+  connection: 'tailscale' | 'web';
+  device: string;
+  spyglass: string;
+  jellyfin: string;
+}
+
+const guideQuery = (d: GuideDetails) => new URLSearchParams({ ...d }).toString();
+
+export function getGuide(details: GuideDetails, signal?: AbortSignal): Promise<GuidePage[]> {
+  return call<GuidePage[]>(`/admin/guide?${guideQuery(details)}`, { signal });
+}
+
+/** The same pages as a PDF to send to a guest. */
+export async function getGuidePdf(details: GuideDetails, signal?: AbortSignal): Promise<File> {
+  const res = await fetch(`/api/admin/guide.pdf?${guideQuery(details)}`, { credentials: 'same-origin', signal });
+  if (!res.ok) throw new ApiError(res.status, "Couldn't make the PDF. Check the details and try again.");
+  return new File([await res.blob()], 'Spyglass guest guide.pdf', { type: 'application/pdf' });
+}
+
 // First-time setup. Every step sends the one-time code from the server's log.
 
 export interface JellyfinFound {

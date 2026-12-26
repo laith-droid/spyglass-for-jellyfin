@@ -81,7 +81,7 @@ none, you too.
 > `tailscale serve` *before* you run setup. [docs/install.md](docs/install.md) has examples, plus updates and backups.
 
 **Inviting people:** on the Bridge, **Guest guide** makes a phone-sized PDF with your server's own addresses, for
-Tailscale or a normal web address. Send it, and your guests can do the rest.
+Tailscale or a normal web address. Share it straight from your phone, and your guests can do the rest.
 
 ### Where it runs
 
