@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+from pathlib import Path
 
 import httpx
 import pytest
@@ -296,6 +297,25 @@ def test_plain_http_can_still_sign_in_but_has_no_notifications(client):
     r = client.post("/api/setup/finish", json=FINISH | {"spyglass_url": "http://192.0.2.10:8000"})
     assert r.json()["notifications"] is False
     assert settings.cookie_secure is False
+
+
+def test_a_forced_secure_cookie_refuses_plain_http(client, servers, started, monkeypatch):
+    connect(client)
+    plain = FINISH | {"spyglass_url": "http://192.0.2.10:8000"}
+    with monkeypatch.context() as forced:
+        # As GL_COOKIE_SECURE=true in the environment would.
+        forced.setattr(settings, "cookie_secure", True)
+        r = client.post("/api/setup/finish", json=plain)
+        assert (r.status_code, "GL_COOKIE_SECURE" in r.json()["detail"]) == (409, True)
+    assert setup_store.needed() and not setup_store.path().exists() and started == []
+    assert servers.keys == {"old-key": "Other app"}
+
+
+def test_the_example_env_file_leaves_cookie_and_time_zone_to_the_wizard(fresh):
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    loaded = Settings(_env_file=example)
+    assert "jellyfin_url" in loaded.model_fields_set, "the file was read"
+    assert not {"cookie_secure", "timezone"} & loaded.model_fields_set
 
 
 def test_a_refused_api_key_changes_nothing(client, servers, started):

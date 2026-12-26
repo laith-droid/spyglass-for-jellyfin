@@ -296,6 +296,13 @@ async def finish(body: FinishBody) -> Finished:
             values |= {"seerr_url": wizard.seerr["url"], "seerr_api_key": wizard.seerr["api_key"]}
 
         https = body.spyglass_url.startswith("https://")
+        # Forced by the environment, a "secure" cookie would lock everyone out over plain http.
+        if not https and "cookie_secure" in settings.model_fields_set and settings.cookie_secure:
+            raise HTTPException(
+                409,
+                "GL_COOKIE_SECURE is true in the container's environment, so nobody could sign in over "
+                "plain http. Remove it and restart, or use an https address.",
+            )
         values |= {
             "jellyfin_url": jellyfin["url"],
             "jellyfin_public_url": body.jellyfin_public_url,
