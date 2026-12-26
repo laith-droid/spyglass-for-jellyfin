@@ -1,0 +1,15 @@
+services:
+  spyglass:
+    image: ghcr.io/laith-droid/spyglass-for-jellyfin:latest
+    # To run your own changes, comment out the line above and use this one: docker compose up -d --build
+    # build: .
+    container_name: spyglass
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - spyglass-data:/data
+      - /path/to/guest:/guest:ro   # your guest folder; read-only, Spyglass only checks that the drive is there
+
+volumes:
+  spyglass-data:

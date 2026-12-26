@@ -1,0 +1,258 @@
+/* TV mode (Fire TV): the 10-foot layout. Every selector starts with `html.tv` (set only in TV mode, see
+   lib/tv.js), so nothing here touches the phone or desktop page. Sizes follow the screen width, so
+   1920x1080 and 960x540 at 2x look the same: 1rem is 24 device px. */
+
+html.tv {
+  font-size: 1.25vw;
+  --poster-columns: repeat(auto-fill, minmax(12vw, 1fr));
+  /* 5% on every edge: televisions crop the picture (overscan). */
+  --safe-x: 5vw;
+  --safe-y: 5vh;
+}
+
+/* The menu is a rail of icons on the left (lib/TvRail.svelte), so the header goes. Opening slides its
+   panel out to the right, brings up the labels and dims the page. */
+html.tv { --rail: calc(var(--safe-x) + 3.4rem); }
+html.tv .shell > header { display: none; }
+html.tv .rail {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: calc(var(--safe-x) + 15rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: var(--safe-y) 1rem var(--safe-y) var(--safe-x);
+  /* Only the panel and the items are there; the rest of the open width lets the page through. */
+  pointer-events: none;
+}
+/* The panel behind the items: at rest only its right end, as wide as the icons, is on screen. */
+html.tv .rail::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--abyss);
+  border-right: 1px solid var(--rim-light);
+  transform: translateX(calc(var(--rail) - 100%));
+  pointer-events: auto;
+}
+html.tv .rail.open::before { transform: none; }
+/* At rest the panel is only an invisible backing: its edge line showed as a stray line beside the hero. */
+html.tv .rail:not(.open)::before { border-right-color: transparent; }
+/* Closed, an item is only its icon, so it never reaches over the page. */
+html.tv .rail :is(a, button) {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.8rem;
+  box-sizing: border-box;
+  width: 3rem;
+  height: 3rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--foam);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+html.tv .rail.open :is(a, button) { width: 100%; }
+html.tv .rail :is(a, button):focus { transform: none; }
+/* The open page stays marked while the rail is closed. */
+html.tv .rail .current { background: var(--shallow); box-shadow: inset 0 0 0 2px var(--jelly-blue); }
+html.tv .rail .icon { position: relative; display: flex; flex-shrink: 0; }
+html.tv .rail .icon svg { width: 1.5rem; height: 1.5rem; }
+html.tv .rail .label { opacity: 0; }
+html.tv .rail.open .label { opacity: 1; }
+html.tv .rail .badge {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.7rem;
+  box-sizing: border-box;
+  min-width: 1.3rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--glow);
+  color: #12041a;
+  font-weight: 800;
+  line-height: 1.3rem;
+  text-align: center;
+}
+html.tv .rail .dot {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.3rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 0 6px var(--coral);
+}
+html.tv .rail .profile { margin-top: auto; padding: 0 0.5rem; }
+html.tv .rail .face {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--shallow);
+}
+html.tv .rail .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+html.tv .shell > main {
+  max-width: none;
+  padding: var(--safe-y) var(--safe-x) var(--safe-y) calc(var(--rail) + 1.4rem);
+}
+/* One thing loud at a time: the page dims while the rail is open. */
+html.tv .shell > .rail.open ~ main { opacity: 0.35; }
+html.tv .shell > main:focus { outline: none; }
+html.tv .banner { position: fixed; z-index: 3; left: var(--safe-x); right: var(--safe-x); bottom: var(--safe-y); font-size: 1rem; }
+
+/* Brighter secondary text, and nothing too small to read from the sofa. */
+html.tv { --mist: #b4c8d8; }
+html.tv :is(.subtitle, .title, .caption, .who, .by, .facts, .ratings, .state, .episodes, .muted, .meta, .hint, .note,
+  .count, .on-way, .requested, .pick, .score, .kind, time, figcaption, .person small) { font-size: 1rem; }
+html.tv .card .title { font-size: 1rem; }
+html.tv :is(.btn, .btn.small, .switch button, .filters button, .seg button) { font-size: 1rem; }
+/* Nothing under 24 px at 1080p: everything a component sets below 1rem is listed here. `!important` because
+   component selectors are often more specific; add new small text to this list. */
+html.tv :is(label, legend, time, figcaption, .btn:not(.big), .anchor, .toast, .linkish, .skip, .link, .fallback,
+  .tagline, .caption, .subtitle, .card .title, .label, .hint, .note, .estimate, .count, .legend, .key, .back,
+  .facts, .ratings, .state, .pick, .episodes, .on-way, .who, .by, .score, .row-link, .intro, .sent, .kind,
+  .meta, .day, .push, .dismiss, .asked, .muted, .remove, .badge) { font-size: 1rem !important; }
+
+/* Poster rows scroll sideways; the room around them keeps the focus ring from being cut off. */
+html.tv :is(.recent-row, .picked-row) {
+  flex-wrap: nowrap;
+  overflow-x: hidden;
+  gap: 1.4rem;
+  /* Room above and below for the focused poster's lift and glow. */
+  padding: 1.6rem 1rem;
+  margin: -0.6rem -1rem 0;
+  scroll-snap-type: none;
+  scroll-padding-inline: 1rem;
+  scrollbar-width: none;
+}
+/* The rows are clipped, not scrolled: tvNav.ts sets --tv-x and the poster items slide left by it (transform only).
+   Same row classes as ROW_SELECTOR in rowScroll.js. Items: posters, people, leaderboard entries. */
+html.tv .similar-row { flex-wrap: nowrap; overflow-x: hidden; }
+html.tv :is(.recent-row, .picked-row, .similar-row) { position: relative; }
+html.tv :is(.recent-row, .picked-row, .similar-row) > :is(.recent-card, .picked-card, .similar-card, .tv-person, .ranked) {
+  transform: translateX(calc(var(--tv-x, 0px) * -1));
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.tv :is(.recent-row, .picked-row, .similar-row) > :is(.recent-card, .picked-card, .similar-card, .tv-person, .ranked) {
+    transition: transform var(--state-time) var(--ease);
+  }
+  /* Coming back to a remembered slide: no sliding. */
+  html.tv :is(.recent-row, .picked-row, .similar-row).tv-instant > :is(.recent-card, .picked-card, .similar-card, .tv-person, .ranked) { transition-duration: 0s; }
+  /* A held arrow moves instantly: the row follows it without a slide. */
+  html.tv.tv-fast :is(.recent-row, .picked-row, .similar-row) > :is(.recent-card, .picked-card, .similar-card, .tv-person, .ranked) { transition-duration: 0s; }
+}
+/* Narrow enough that a whole row fits under the hero. */
+html.tv :is(.recent-card, .picked-card) { flex: 0 0 11vw; width: 11vw; max-width: 11vw; scroll-margin-inline: 1rem; }
+/* With the hero on top (lib/TvHero.svelte), the focused row is centred in what is left below it. */
+html.tv.tv-has-hero { scroll-padding-top: 46vh; }
+html.tv.tv-has-hero.tv-hero-slim { scroll-padding-top: 23vh; }
+/* The focused poster grows a little more than other controls; rows and grids have the room. */
+html.tv .card .open:focus { transform: scale(1.08); }
+html.tv :is(.recent-heading, .picked-heading) { font-size: 1.3rem; }
+html.tv .poster-grid { gap: 1.6rem 1.4rem; }
+
+/* Posters have no buttons, so the search placeholders keep no room for one. */
+html.tv .placeholders .actions { display: none; }
+
+/* Search: the letter grid on the left, the results as rows on the right. The grid stays put while the rows
+   scroll, so the keys are always where the thumb (and the eye) left them. */
+html.tv .tv-search { display: grid; grid-template-columns: 22rem minmax(0, 1fr); gap: 2.4rem; align-items: start; }
+html.tv .tv-left { position: sticky; top: var(--safe-y); min-width: 0; }
+html.tv .tv-left .searchbox { margin: 0 0 1rem; }
+html.tv .tv-right { min-width: 0; }
+html.tv .tv-right > .filters { margin: 0 0 0.6rem; }
+html.tv .keys { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 0.5rem; }
+html.tv .key {
+  min-height: 3rem; padding: 0; border: 1px solid var(--rim-light); border-radius: 12px;
+  background: var(--panel); color: var(--foam); font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer;
+}
+html.tv .key.action { grid-column: span 2; font-size: 1rem; }
+html.tv .key:active { background: var(--shallow); }
+html.tv .people-row { gap: 1.4rem; }
+html.tv .tv-person {
+  display: grid; justify-items: center; gap: 0.6rem; flex: 0 0 9rem; width: 9rem; padding: 0.4rem 0;
+  color: inherit; text-align: center; text-decoration: none;
+}
+html.tv .tv-person .photo { width: 7rem; height: 7rem; font-size: 2.4rem; }
+html.tv .tv-person strong { max-width: 100%; overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+/* Keeps the row's slide (--tv-x) while it grows: both use transform. */
+html.tv .recent-row > .tv-person:focus { transform: translateX(calc(var(--tv-x, 0px) * -1)) scale(1.06); }
+html.tv .filter-sheet { width: min(52rem, 92vw); max-height: 90vh; overflow-y: auto; }
+html.tv .filter-sheet .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+html.tv .anchor.overlay { width: 2.6rem; height: 2.6rem; }
+html.tv .anchor svg { width: 1.2rem; height: 1.2rem; }
+
+/* Room under a poster link for its focus ring and lift (about 20 px at 1080p), so they cover neither the
+   line nor the button below. The loading placeholders keep the same height. */
+html.tv .card .open { margin-bottom: 1rem; }
+html.tv .placeholders .lines { margin-bottom: 1rem; }
+
+/* Quarters and leaderboard. */
+html.tv .porthole svg { width: 11rem; }
+/* SVG text scales with the drawing (200 units across 11rem): 18.5 units is just over 24 px. */
+html.tv .porthole .unit { font-size: 18.5px; }
+html.tv .thumb { flex-basis: 2.6rem; width: 2.6rem; height: 3.9rem; }
+
+html.tv dialog.sheet { width: min(36rem, 90vw); }
+/* "Close Spyglass?": a dialog for 10 feet, centred, no phone drag handle. */
+html.tv dialog.sheet.tv-close {
+  width: min(34rem, 90vw);
+  margin: auto;
+  padding: 2rem;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--sheet-radius);
+  text-align: center;
+}
+html.tv dialog.sheet.tv-close::before { display: none; }
+html.tv dialog.sheet.tv-close h3 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+html.tv dialog.sheet.tv-close .buttons { justify-content: center; gap: 1rem; margin-top: 1.6rem; }
+html.tv dialog.sheet.tv-close .btn { min-height: 2.4rem; min-width: 9rem; font-size: 1.1rem !important; }
+
+/* The remote's focus: a light ring with a glow and a slight lift, never colour alone. */
+html.tv :is(a, button, input, select, textarea, [tabindex]:not([tabindex='-1'])):focus {
+  outline: 3px solid var(--foam) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px #4fd1c599, 0 0 28px 8px #4fd1c580 !important;
+}
+html.tv :is(a, button):focus { transform: scale(1.06); }
+/* Wide controls lift less, so they stay inside the safe area. */
+html.tv :is(input, select, textarea, .person, .watch, .titles button):focus { transform: scale(1.01); }
+html.tv input:is([type='checkbox'], [type='radio']):focus { transform: scale(1.3); }
+/* The search field is borderless inside its pill: only the pill carries the ring. This override and the
+   leaderboard's must outweigh the general ring above, which `[tabindex]:not(…)` makes fairly specific. */
+html.tv .searchbox input[type='search']:focus { outline: none !important; box-shadow: none !important; }
+html.tv .searchbox:focus-within { box-shadow: 0 0 0 4px var(--sea-glass), 0 0 28px 8px #4fd1c580; }
+/* A leaderboard row's link covers the row through ::after, so the ring goes there (and no transform). */
+html.tv .board .row-link:focus { transform: none; outline: none !important; box-shadow: none !important; }
+html.tv .board .row-link:focus::after { outline: 3px solid var(--foam); outline-offset: -3px; box-shadow: inset 0 0 28px #4fd1c580; }
+/* A linked Log entry is the same: the link covers its card, so the card gets the ring. */
+html.tv .days .open:focus { transform: none; outline: none !important; box-shadow: none !important; }
+html.tv .days .open:focus::after { outline: 3px solid var(--foam); outline-offset: 3px; box-shadow: 0 0 28px 8px #4fd1c580; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html.tv :is(a, button, input, select, textarea) { transition: transform var(--state-time) var(--ease); }
+  html.tv .rail::before { transition: transform var(--state-time) var(--ease); }
+  html.tv .rail .label, html.tv .shell > main { transition: opacity var(--state-time) var(--ease); }
+  /* A held arrow: the ring and scale jump with the focus instead of animating each step. */
+  html.tv.tv-fast :is(a, button, input, select, textarea) { transition: transform 0s var(--ease); }
+}

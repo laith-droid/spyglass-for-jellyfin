@@ -1,0 +1,289 @@
+
+/* Spyglass: deep-sea night theme. Tokens and rules come from docs/design.md (sections 3, 4, 7, 9).
+   Every text and accent colour passes WCAG AA on --abyss and --deep. Mobile first (360 px and up). */
+:root {
+  --abyss: #07111c;      /* page background */
+  --abyss-top: #0b1826;  /* top of the background gradient (light from the surface) */
+  --deep: #0f1f2e;       /* cards, sheets, the empty part of a tank */
+  --shallow: #17304a;    /* raised surfaces, hover, nav bar */
+  --line: #1f3a55;       /* borders and dividers */
+  --foam: #e6f0f6;       /* main text */
+  --mist: #8ea7ba;       /* secondary text */
+  --jelly-blue: #00a4dc; /* primary accent, movies water */
+  --sea-glass: #4fd1c5;  /* TV water, links in body copy */
+  --glow: #b36fd0;       /* bioluminescence: new, unread */
+  --coral: #ff7a6b;      /* errors, over budget, destructive */
+  --coral-deep: #4a1f22; /* error banner background */
+  --brass: #f2c14e;      /* warnings, fog, brass details */
+  --kelp: #5cc98a;       /* success */
+  --font-wordmark: 'Fredoka', 'Nunito Variable', 'Nunito', system-ui, sans-serif;
+
+  /* Older names, kept so nothing still using them breaks. */
+  --bg: var(--abyss);
+  --surface: var(--deep);
+  --text: var(--foam);
+  --muted: var(--mist);
+  --accent: var(--jelly-blue);
+  --accent-2: var(--sea-glass);
+  --danger: var(--coral);
+  --danger-bg: var(--coral-deep);
+
+  --card-radius: 8px;
+  --sheet-radius: 16px;
+  /* Light on the upper edge, cooler blue in the well. */
+  --panel: linear-gradient(118deg, #152b40, var(--deep) 75%);
+  --panel-shadow: inset 0 1px #c6eaff0a, 0 6px 16px #02091540;
+  --rim-light: #30516b;
+  --daybreak: linear-gradient(110deg, #60dfea, #1abef3 55%, var(--jelly-blue));
+  --sky: radial-gradient(ellipse 70% 55% at 50% 0%, #14345280, transparent),
+    linear-gradient(var(--abyss-top), var(--abyss) 80%);
+
+  /* Motion: surface into view, accelerate away, glide between known positions. */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-away: cubic-bezier(0.45, 0, 0.8, 0.45);
+  --ease-gauge: cubic-bezier(0.36, 0, 0.32, 1);
+  --ease-swell: ease-in-out;
+  --ease-current: cubic-bezier(0.36, 0.24, 0.64, 0.76);
+  --ease-steady: linear;
+  --stagger: 32ms;
+  --press-time: 80ms;
+  --state-time: 180ms;
+  --entry-time: 220ms;
+  --panel-time: 280ms;
+  --scene-duration: 360ms;
+
+  /* Repeating signals and scenery use a slower clock than navigation. */
+  --turn-time: 760ms;
+  --pulse-time: 1500ms;
+  --bob-time: 3s;
+  --star-time: 4s;
+  --wave-time: 6s;
+  --swell-time: 8s;
+  --swim-time: 9s;
+  --float-time: 13s;
+  --drift-time: 16s;
+  --launch-time: 900ms;
+  /* Poster grid: 3 across on a phone, more as the screen grows. */
+  --poster-columns: repeat(auto-fill, minmax(100px, 1fr));
+  color-scheme: dark;
+  font-family: 'Nunito Variable', 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100dvh;
+  color: var(--foam);
+  background: var(--sky);
+  background-attachment: fixed;
+  background-color: var(--abyss);
+}
+
+h1, h2, h3 { font-weight: 800; letter-spacing: -0.015em; }
+h2 { font-size: clamp(1.55rem, 3vw, 1.85rem); margin: 0 0 0.8rem; }
+h3 { font-size: 1.15rem; margin: 1.5rem 0 0.75rem; }
+section > h3:not(.day) { display: flex; align-items: center; gap: 0.8rem; }
+section > h3:not(.day)::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--rim-light), transparent); }
+a { color: var(--sea-glass); }
+.empty { color: var(--mist); }
+.poster-grid { display: grid; grid-template-columns: var(--poster-columns); gap: 0.85rem; }
+@media (min-width: 600px) {
+  :root { --poster-columns: repeat(auto-fill, minmax(155px, 1fr)); }
+  .poster-grid { gap: 1.35rem 1rem; }
+}
+
+/* Form controls share one look. 16px text keeps iOS from zooming in on focus. */
+input:not([type='radio']):not([type='checkbox']), select, textarea {
+  font: inherit;
+  font-size: 1rem;
+  color: var(--foam);
+  background: #091827;
+  border: 1px solid var(--rim-light);
+  box-shadow: inset 0 2px 5px #0003;
+  border-radius: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0.65rem 0.8rem;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--sea-glass);
+  outline-offset: 2px;
+}
+
+::placeholder { color: var(--mist); opacity: 1; }
+button, .btn { min-height: 44px; min-width: 44px; }
+/* Buttons: .btn (outline), .btn.primary, .btn.danger. */
+.btn {
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--foam);
+  background: #17304a70;
+  border: 1px solid var(--rim-light);
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+a.btn { display: inline-flex; align-items: center; justify-content: center; }
+.btn:hover:not(:disabled) { background-color: var(--shallow); border-color: #638baa; }
+.btn.primary {
+  color: #03121d;
+  font-weight: 800;
+  background: var(--daybreak);
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 #ffffff5c, 0 4px 18px #009de12e;
+}
+.btn.primary:hover:not(:disabled) { background: linear-gradient(110deg,#84eee8,#30cafe); border-color: transparent; }
+.btn.danger { color: #fff; background: var(--coral-deep); border-color: var(--coral); }
+.btn.danger:hover:not(:disabled) { background-color: #672b31; border-color: var(--coral); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn.primary:disabled { opacity: 0.72; box-shadow: none; }
+
+/* Device guides: reinforce the numbered step and copy acknowledgement in place. */
+.guide-track {
+  display: block;
+  width: 6.5rem;
+  height: 4px;
+  margin: 0.5rem auto 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+.guide-track::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--daybreak);
+  transform-origin: left;
+  transform: scaleX(var(--progress));
+}
+.btn.copied, .btn.copied:hover:not(:disabled) { background: var(--sea-glass); border-color: transparent; color: var(--abyss); }
+@media (prefers-reduced-motion: no-preference) {
+  .guide-track::after { transition: transform var(--panel-time) var(--ease-gauge); }
+  .btn.copied { animation: copied var(--entry-time) var(--ease); }
+}
+@keyframes copied { 45% { transform: scale(1.04); } }
+
+/* State taglines: the small nautical word over the plain caption (design guide section 2). */
+.tagline {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.tagline.charted { color: var(--mist); }
+.tagline.sailing { color: var(--jelly-blue); }
+.tagline.boarded { color: var(--kelp); }
+.tagline.capsized { color: var(--coral); }
+.tagline.aboard { color: var(--sea-glass); }
+.tagline.stowaway { color: var(--glow); }
+.tagline.rescued { color: var(--kelp); }
+.tagline.lost { color: var(--mist); }
+.tagline.burning { color: var(--brass); }
+.caption { color: var(--foam); font-size: 0.92rem; }
+
+/* Cards and lists. */
+.card-panel { background: var(--panel); border: 1px solid #26455e; border-radius: 14px; padding: 0.8rem 0.95rem; box-shadow: var(--panel-shadow); }
+.error { color: var(--coral); }
+.ok { color: var(--kelp); }
+
+/* Bottom sheets (dialogs slide up from the bottom on phones, centred on wider screens). */
+dialog.sheet {
+  width: min(28rem, 100vw);
+  max-width: 100vw;
+  box-sizing: border-box;
+  margin: auto auto 0;
+  padding: 0.6rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  color: var(--foam);
+  background: radial-gradient(ellipse 85% 8rem at 50% 0, #166a952b, transparent), var(--panel);
+  border: 1px solid var(--rim-light);
+  border-top-color: #53778f;
+  border-bottom: 0;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+}
+dialog.sheet::before {
+  content: '';
+  display: block;
+  width: 2.5rem;
+  height: 4px;
+  margin: 0 auto 0.8rem;
+  border-radius: 2px;
+  background: #6c8aa3;
+}
+dialog.sheet::backdrop { background: #010913c9; backdrop-filter: blur(6px); }
+dialog.sheet h3 { margin: 0 0 0.75rem; font-size: 1.25rem; overflow-wrap: anywhere; }
+dialog.sheet .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+@media (min-width: 600px) {
+  dialog.sheet { margin: auto; border-bottom: 1px solid var(--line); border-radius: var(--sheet-radius); }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* The four action sheets stay modal during the return trip (see sheet.ts). */
+dialog.sheet.motion {
+  box-shadow: 0 16px 56px #02070d80;
+}
+.sheet.motion .btn[aria-busy='true'] { opacity: 0.88; }
+.sheet.motion .btn[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -0.14em;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.sheet.motion {
+    --away: translateY(100%);
+    transition: transform var(--panel-time) var(--ease), opacity var(--panel-time) var(--ease);
+  }
+  @media (min-width: 600px) {
+    dialog.sheet.motion {
+      --away: scale(0.88);
+      transform-origin: calc(50% + var(--origin-x, 0px)) calc(50% + var(--origin-y, 3rem));
+    }
+  }
+  dialog.sheet.motion::backdrop { transition: opacity var(--panel-time) var(--ease); }
+  dialog.sheet.motion[inert], dialog.sheet.motion[inert]::backdrop {
+    opacity: 0;
+    transition-duration: var(--state-time);
+    transition-timing-function: var(--ease-away);
+  }
+  dialog.sheet.motion[inert] { transform: var(--away); }
+  @starting-style {
+    dialog.sheet.motion[open] { transform: var(--away); opacity: 0; }
+    dialog.sheet.motion[open]::backdrop { opacity: 0; }
+  }
+  dialog.sheet:not(.motion) { animation: sheet-up var(--panel-time) var(--ease); }
+  .btn {
+    transition: transform var(--state-time) var(--ease), opacity var(--state-time) var(--ease);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
+    transition-duration: var(--press-time);
+  }
+  .sheet.motion .btn[aria-busy='true']::before { animation: turning var(--turn-time) var(--ease-steady) infinite; }
+  .sheet.motion p:is([role='status'], [role='alert']) { animation: surface var(--state-time) var(--ease); }
+}
+@keyframes turning { to { transform: rotate(1turn); } }
+
+/* Still by default: reduced motion never has to wait for a stagger or launch delay. */
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in { animation: fade-in var(--state-time) var(--ease) calc(var(--step, 0) * var(--stagger)) backwards; }
+  /* One full SVG wavelength. Matching nonzero end slopes keep the current
+     moving through the wrap without a pause or speed jump. */
+  .wave-drift { animation: wave-drift var(--period) var(--ease-current) infinite; }
+}
+@keyframes wave-drift { to { transform: translateX(var(--travel)); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes surface { from { opacity: 0; transform: translateY(6px); } }
+/* Captions and symbols stay visible even mid-change. */
+@keyframes status-rise { from { opacity: 0.45; transform: translateY(4px); } }

@@ -1,0 +1,32 @@
+name: Something is broken
+description: A bug in Spyglass
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: "1. Open Quarters\n2. Tap Remove\n3. …"
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: Spyglass 1.0.0, Jellyfin 10.11, Radarr 5, Sonarr 4
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone, installed app
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "From `docker logs spyglass`. Remove names, addresses and keys first."
+      render: text

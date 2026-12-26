@@ -1,0 +1,22 @@
+{
+  "name": "spyglass-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "demo": "vite --config vite.demo.config.ts",
+    "build": "vite build && node --test tests/dist.test.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node --test tests/sw.test.mjs tests/manifest.test.mjs tests/storageBar.test.mjs tests/poller.test.mjs tests/driveHealth.test.mjs tests/keyChange.test.mjs tests/playTarget.test.mjs tests/installGuide.test.mjs tests/welcomeGuide.test.mjs tests/holdFocus.test.mjs tests/titlePage.test.mjs tests/posterImage.test.mjs tests/optimistic.test.mjs tests/searchTiming.test.mjs tests/filters.test.mjs tests/deck.test.mjs tests/anchorBatch.test.mjs tests/tv.test.mjs tests/spatial.test.mjs tests/tvBack.test.mjs tests/tvHero.test.mjs tests/tvExpand.test.mjs tests/rowScroll.test.mjs tests/tvKeys.test.mjs tests/dialogFocus.test.mjs tests/tvRepeat.test.mjs tests/setup.test.mjs tests/guide.test.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/fredoka": "^5.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  }
+}
