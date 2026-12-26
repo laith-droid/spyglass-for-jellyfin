@@ -1,4 +1,4 @@
-"""Usage events: which pages and features people use, for the media-stats collector.
+"""Usage events: which pages and features people use.
 
 One `events` row per action: kind and a short fixed-shape detail, never search text, addresses or
 user agents. The front end reports; every kind and detail is checked here, so a client can not

@@ -58,10 +58,10 @@ class Settings(BaseSettings):
     session_secret: str = ""
     # Comma-separated Jellyfin user ids that get the admin role; everyone else is a guest.
     admin_user_ids: str = ""
-    # Comma-separated Jellyfin user ids allowed to use this copy (e.g. a beta). Empty: everyone.
+    # Comma-separated Jellyfin user ids allowed to use this copy (e.g. for a test copy). Empty: everyone.
     # Admin ids are always allowed.
     allowed_user_ids: str = ""
-    # New Jellyfin accounts join the fleet by themselves with 0 GB (only the stable copy turns this on).
+    # New Jellyfin accounts join the fleet by themselves with 0 GB.
     auto_add_users: bool = False
     # Jellyfin user id whose library access and display settings a new account copies. Empty: none.
     new_user_template_id: str = ""
