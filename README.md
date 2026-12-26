@@ -83,6 +83,22 @@ none, you too.
 **Inviting people:** on the Bridge, **Guest guide** makes a phone-sized PDF with your server's own addresses, for
 Tailscale or a normal web address. Send it, and your guests can do the rest.
 
+### Where it runs
+
+Anywhere Docker runs Linux containers. No particular system is required.
+
+| System | Status |
+|---|---|
+| Linux with Docker (amd64) | Tested on every change |
+| TrueNAS | Tested with Docker Compose, not yet as a TrueNAS app |
+| Raspberry Pi and other 64-bit ARM | Image published, not tested yet |
+| Unraid, Synology | Should work, not tested yet |
+| Docker Desktop on Windows or Mac | Not tested yet |
+
+If Radarr, Sonarr and Jellyfin run directly on **Windows** (folders like `D:\media\guest`), Spyglass may not find your
+guest libraries in Jellyfin. Got it running somewhere new? [Tell us](https://github.com/laith-droid/spyglass-for-jellyfin/issues/new/choose)
+and we'll update this table.
+
 ## Try it without a server
 
 The demo runs the whole interface on made-up movies. All it needs is Node 22 or newer.
