@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.1.0 (2026-12-27)
+## 1.16.0 (2026-12-27)
+
+First published as 1.1.0 the same day. The number jumped so that public releases carry the same version as the copy
+they are made from; the code is the same.
 
 - New: a row for each streaming service (Netflix, Apple TV, Disney+, HBO Max, Prime Video, Hulu, Peacock, Paramount+)
   under the Popular rows, newest first. Needs Seerr. The services and the region (US) are one table in
