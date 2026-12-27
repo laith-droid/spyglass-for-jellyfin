@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Deck: what has been added to the server and by whom, newest first, with the one reaction (a gold
-  // anchor) and a leaderboard of titles ranked by the anchors given this week or month. Only additions, never
+  // anchor) and a leaderboard of titles ranked by all the anchors they have. Only additions, never
   // what anyone watched. A person can turn their name off in Quarters; then their titles are not shown at all.
   import { getDeck, getLeaderboard, getPicked, type AnchorChange, type DeckCard, type Rank, type SearchHit } from '../lib/api';
   import { track } from '../lib/events';
@@ -15,13 +15,12 @@
   import { titlePath } from '../lib/titlePage.js';
   import { tvMode, tvParts } from '../lib/tvSeam';
 
-  // TV mode has no switches: rows of posters for the picks, this week's top ten and what is new.
+  // TV mode has no switches: rows of posters for the picks, the top ten and what is new.
   const tv = tvMode();
   const TvHero = tv ? tvParts().TvHero : null;
   const TOP = 10;
 
   let view = $state<'feed' | 'board'>('feed');
-  let period = $state<'week' | 'month'>('week');
 
   let cards = $state<DeckCard[] | null>(null);
   let error = $state('');
@@ -53,28 +52,27 @@
     return () => controller.abort();
   });
 
-  // The leaderboard is read when it is opened and whenever the period changes (TV: once, for this week).
+  // The leaderboard is read when it is opened (TV: once).
   let boardAttempt = $state(0);
   $effect(() => {
     if (view !== 'board' && !tv) return;
     void boardAttempt;
-    const p = period;
     let live = true;
-    // Never show the other period's ranking, or anchors from before a visit to the feed.
+    // Never show anchors from before a visit to the feed.
     board = null;
     boardError = '';
-    getLeaderboard(p)
+    getLeaderboard()
       .then((rows) => live && (board = rows))
       .catch((e: Error) => live && (boardError = e.message));
     return () => (live = false);
   });
 
   // An anchor given or taken back on either view: the feed's card follows, and the board's row takes the
-  // title's count for the period. Rows do not move or vanish under the finger; the order settles on the next visit.
+  // title's counts. Rows do not move or vanish under the finger; the order settles on the next visit.
   function anchorSet(kind: string, id: number, state: AnchorChange) {
     const same = (t: { kind: string; id: number }) => t.kind === kind && t.id === id;
     for (const card of cards?.filter(same) ?? []) Object.assign(card, { anchors: state.anchors, anchored: state.anchored });
-    for (const row of board?.filter(same) ?? []) Object.assign(row, { anchors: state[period], anchored: state.anchored });
+    for (const row of board?.filter(same) ?? []) Object.assign(row, { anchors: state.total, recent: state.recent, anchored: state.anchored });
   }
 
   // Same choice as on the search page: only iPhone and iPad pick between Swiftfin, Jellyfin and the website.
@@ -158,7 +156,7 @@
     {#if TvHero && (cards === null || cards.length > 0 || picked.length > 0 || board?.length)}<TvHero />{/if}
     {@render pickedRow()}
 
-    <h3 class="picked-heading">Top 10 this week</h3>
+    <h3 class="picked-heading">Top 10</h3>
     {#if boardError}
       <p class="empty" role="alert">{boardError} <button class="btn" onclick={() => boardAttempt++}>Retry</button></p>
     {:else if board === null}
@@ -166,7 +164,7 @@
         {#each [1, 2, 3, 4, 5] as n (n)}<div class="picked-card"><Skeleton poster /></div>{/each}
       </div>
     {:else if board.length === 0}
-      <p class="empty">No anchors yet this week. Open a title and give it a gold anchor.</p>
+      <p class="empty">No anchors yet. Open a title and give it a gold anchor.</p>
     {:else}
       <div class="picked"><ol class="picked-row top">
         {#each board.slice(0, TOP) as row, i (`${row.kind}:${row.id}`)}
@@ -182,7 +180,10 @@
                 hero={{ year: row.year, by: row.added_by }}
               >
                 {#snippet corner()}
-                  <AnchorButton overlay kind={row.kind} id={row.id} anchors={row.anchors} anchored={row.anchored} />
+                  <span class="marks">
+                    <AnchorButton overlay kind={row.kind} id={row.id} anchors={row.anchors} anchored={row.anchored} />
+                    {#if row.recent > 0}<span class="recent on-cover">+{row.recent} this week</span>{/if}
+                  </span>
                 {/snippet}
               </PosterCard>
             </div>
@@ -231,10 +232,7 @@
       </div>
     {/if}
   {:else}
-    <div class="switch" role="group" aria-label="Leaderboard period">
-      <button class:on={period === 'week'} aria-pressed={period === 'week'} onclick={() => (period = 'week')}>This week</button>
-      <button class:on={period === 'month'} aria-pressed={period === 'month'} onclick={() => (period = 'month')}>This month</button>
-    </div>
+    <h3 class="picked-heading">All-time top</h3>
     {#if boardError}
       <p class="empty" role="alert">{boardError}</p>
     {:else if board === null}
@@ -242,7 +240,7 @@
         {#each [1, 2, 3] as n (n)}<Skeleton height="4.5rem" />{/each}
       </div>
     {:else if board.length === 0}
-      <p class="empty">No anchors yet this {period}. Tap the anchor on anything you'd recommend.</p>
+      <p class="empty">No anchors yet. Open a title and give it a gold anchor.</p>
     {:else}
       <ol class="board">
         {#each board as row, i (`${row.kind}:${row.id}`)}
@@ -261,6 +259,7 @@
               <span class="by">{row.added_by ? `Added by ${row.added_by}` : 'New on the server'}</span>
               <span class="score">
                 <Icon name="anchor" size={14} />{row.anchors}<span class="sr-only"> {anchorWords(row.anchors)}</span>
+                {#if row.recent > 0}<span class="recent">+{row.recent} this week</span>{/if}
               </span>
             </span>
             <span class="act">
@@ -322,8 +321,9 @@
   }
   /* TV's Top 10: a big rank numeral beside each poster. */
   .top { list-style: none; }
-  .ranked { flex: none; display: flex; align-items: center; gap: 0.4rem; }
-  .numeral { min-width: 1.3em; text-align: right; font-size: 4.5rem; font-weight: 900; line-height: 1; color: var(--brass); }
+  /* Room for the focused poster's growth and ring, and the number stays above its glow. */
+  .ranked { flex: none; display: flex; align-items: center; gap: 1.2rem; }
+  .numeral { position: relative; z-index: 1; text-shadow: 0 1px 6px #02070d;min-width: 1.3em; text-align: right; font-size: 4.5rem; font-weight: 900; line-height: 1; color: var(--brass); }
   .ranked :global(.open) { scroll-margin-left: 7rem; }
   .board { list-style: none; margin: 0; padding: 0; }
   .board li {
@@ -345,7 +345,11 @@
   .row-link:focus-visible::after { outline: 2px solid var(--sea-glass); outline-offset: -2px; }
   .year { color: var(--mist); font-weight: 500; }
   .by { color: var(--mist); font-size: 0.78rem; }
-  .score { display: flex; align-items: center; gap: 0.25rem; color: var(--brass); font-size: 0.85rem; font-weight: 800; }
+  .score { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; color: var(--brass); font-size: 0.85rem; font-weight: 800; }
+  .recent { margin-left: 0.25rem; padding: 0 0.4rem; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sea-glass) 55%, transparent); color: var(--sea-glass); font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+  /* TV: under the cover's anchor mark. */
+  .marks { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+  .recent.on-cover { margin: 0; background: #02070de6; font-size: 1rem; line-height: 1.4; }
   .act { position: relative; z-index: 1; flex: none; }
   .act.play { margin-top: 0; }
   .act.play :global(.btn.small) { width: auto; min-width: 3.6rem; }

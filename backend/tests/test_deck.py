@@ -93,8 +93,8 @@ def anchor(db, user, ext, when):
     db.commit()
 
 
-def board(client, period="week"):
-    r = client.get(f"/api/deck/leaderboard?period={period}")
+def board(client):
+    r = client.get("/api/deck/leaderboard")
     assert r.status_code == 200
     return r.json()
 
@@ -245,8 +245,7 @@ def test_default_adder_is_credited_for_unrequested_titles(db, people, jf, monkey
     cy = client_for(people["cy"])
     [card] = cards(cy)
     assert card["added_by"] == "cy" and card["own"] is True
-    for period in ("week", "month"):
-        assert [(r["added_by"], r["anchors"]) for r in board(cy, period)] == [("cy", 1)]
+    assert [(r["added_by"], r["anchors"]) for r in board(cy)] == [("cy", 1)]
     states = cy.get("/api/deck/anchors", params={"ids": "movie:7001"}).json()
     assert states["movie:7001"]["own"] is True
 
@@ -309,9 +308,9 @@ def test_your_own_title_can_be_anchored_and_counts_once(db, people, jf):
     for _ in range(2):  # again: still one
         r = ben.put("/api/deck/anchor/movie/500")
         assert r.status_code == 200
-        assert r.json() == {"anchors": 1, "anchored": True, "own": True, "week": 1, "month": 1}
+        assert r.json() == {"anchors": 1, "anchored": True, "own": True, "total": 1, "recent": 1}
     assert [(r["added_by"], r["anchors"], r["anchored"]) for r in board(ben)] == [("ben", 1, True)]
-    gone = {"anchors": 0, "anchored": False, "own": True, "week": 0, "month": 0}
+    gone = {"anchors": 0, "anchored": False, "own": True, "total": 0, "recent": 0}
     assert ben.delete("/api/deck/anchor/movie/500").json() == gone
     assert board(ben) == []
 
@@ -319,13 +318,13 @@ def test_your_own_title_can_be_anchored_and_counts_once(db, people, jf):
 def test_one_anchor_per_user_and_it_toggles(db, people):
     guest_title(db, people["ben"], ext=500)
     ana = client_for(people["ana"])
-    given = {"anchors": 1, "anchored": True, "own": False, "week": 1, "month": 1}
+    given = {"anchors": 1, "anchored": True, "own": False, "total": 1, "recent": 1}
     assert ana.put("/api/deck/anchor/movie/500").json() == given
     assert ana.put("/api/deck/anchor/movie/500").json()["anchors"] == 1  # again: still one
     client_for(people["cy"]).put("/api/deck/anchor/movie/500")
     [card] = cards(ana)
     assert card["anchors"] == 2 and card["anchored"] is True
-    left = {"anchors": 1, "anchored": False, "own": False, "week": 1, "month": 1}
+    left = {"anchors": 1, "anchored": False, "own": False, "total": 1, "recent": 1}
     assert ana.delete("/api/deck/anchor/movie/500").json() == left
     assert ana.get("/api/deck/anchor/movie/500").json()["anchored"] is False
 
@@ -344,6 +343,7 @@ def test_leaderboard_ranks_titles_with_who_added_them(db, people, jf):
         "year": 2001,
         "poster": "/api/img/jf/g2/poster",
         "anchors": 2,
+        "recent": 2,
         "anchored": True,
         "added_by": "cy",
         "play_url": f"{PUBLIC}/web/#/details?id=g2",
@@ -357,16 +357,54 @@ def test_leaderboard_ranks_titles_with_who_added_them(db, people, jf):
     )
 
 
-def test_ties_go_to_all_time_anchors_then_the_most_recent(db, people, jf):
+def test_more_anchors_rank_first_then_the_most_recent(db, people, jf):
     jf["library"] = [lib_item(n) for n in (1, 2, 3)]
-    start = deck.period_start("week")
-    early, late = (start + timedelta(seconds=s) for s in (1, 2))
-    anchor(db, people["ana"], 1, early)
-    anchor(db, people["ana"], 2, late)
-    anchor(db, people["ana"], 3, early)
-    anchor(db, people["ben"], 3, datetime(2020, 1, 1, tzinfo=UTC))  # counts for all time only
+    now = datetime.now(UTC)
+    anchor(db, people["ana"], 1, now - timedelta(days=2))
+    anchor(db, people["ana"], 2, now - timedelta(days=1))
+    anchor(db, people["ana"], 3, now - timedelta(days=90))
+    anchor(db, people["ben"], 3, now - timedelta(days=80))
     out = board(client_for(people["ana"]))
-    assert [(r["id"], r["anchors"]) for r in out] == [(3, 1), (2, 1), (1, 1)]
+    assert [(r["id"], r["anchors"], r["recent"]) for r in out] == [(3, 2, 0), (2, 1, 1), (1, 1, 1)]
+
+
+def test_an_anchor_from_40_days_ago_still_ranks(db, people, jf):
+    jf["library"] = [lib_item(1)]
+    anchor(db, people["ben"], 1, datetime.now(UTC) - timedelta(days=40))
+    ana = client_for(people["ana"])
+    assert [(r["id"], r["anchors"], r["recent"]) for r in board(ana)] == [(1, 1, 0)]
+    # An old client still sends a period: ignored.
+    for period in ("week", "month"):
+        assert ana.get(f"/api/deck/leaderboard?period={period}").json() == board(ana)
+
+
+def test_a_monday_rollover_changes_nothing_in_the_order(db, people, jf, monkeypatch):
+    jf["library"] = [lib_item(n) for n in (1, 2)]
+    sunday = datetime(2026, 12, 13, 23, 59, tzinfo=UTC)
+    anchor(db, people["ana"], 1, sunday - timedelta(days=30))
+    anchor(db, people["ben"], 1, sunday - timedelta(days=30))
+    anchor(db, people["cy"], 2, sunday - timedelta(hours=1))
+    ana = client_for(people["ana"])
+    seen = []
+    for when in (sunday, sunday + timedelta(minutes=2)):  # Sunday night, then Monday
+
+        class Frozen(datetime):
+            @classmethod
+            def now(cls, tz=None, when=when):
+                return when
+
+        monkeypatch.setattr(deck, "datetime", Frozen)
+        seen.append([(r["id"], r["anchors"], r["recent"]) for r in board(ana)])
+    assert seen == [[(1, 2, 0), (2, 1, 1)]] * 2
+
+
+def test_this_week_is_a_rolling_seven_days(db, people):
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)  # a Wednesday
+    edge = now - timedelta(days=7)
+    anchor(db, people["ana"], 1, edge - timedelta(seconds=1))  # just too old
+    anchor(db, people["ben"], 1, edge)  # the Wednesday before, still counts
+    anchor(db, people["cy"], 1, now)
+    assert deck.title_counts(db, ("movie", 1), now) == {"total": 3, "recent": 2}
 
 
 def test_a_title_older_than_the_feed_ranks_with_its_seerr_requester(db, people, jf):
@@ -408,17 +446,15 @@ def test_a_title_that_falls_out_of_the_top_twenty_keeps_its_real_count(db, peopl
         ben.put(f"/api/deck/anchor/movie/{ext}")
     shown = board(ana)[0]["id"]
     out = ana.delete(f"/api/deck/anchor/movie/{shown}").json()
-    assert (out["week"], out["month"]) == (1, 1)
+    assert (out["total"], out["recent"]) == (1, 1)
     assert shown not in [r["id"] for r in board(ana)]
 
 
-def test_an_anchor_change_counts_the_week_and_month_apart_from_all_time(db, people):
+def test_an_anchor_change_counts_all_time_and_the_last_seven_days(db, people):
     anchor(db, people["ben"], 1, datetime(2020, 1, 1, tzinfo=UTC))
-    earlier = deck.period_start("week") - timedelta(days=1)  # last week, maybe still this month
-    anchor(db, people["cy"], 1, earlier)
+    anchor(db, people["cy"], 1, datetime.now(UTC) - timedelta(days=6))
     out = client_for(people["ana"]).put("/api/deck/anchor/movie/1").json()
-    in_month = earlier >= deck.period_start("month")
-    assert (out["anchors"], out["week"], out["month"]) == (3, 1, 2 if in_month else 1)
+    assert (out["anchors"], out["total"], out["recent"]) == (3, 3, 2)
 
 
 def test_an_unreadable_library_is_an_error_not_an_empty_board(db, people, jf):
@@ -426,52 +462,6 @@ def test_an_unreadable_library_is_an_error_not_an_empty_board(db, people, jf):
     ana.put("/api/deck/anchor/movie/1")
     jf["jellyfin_down"] = True
     assert ana.get("/api/deck/leaderboard").status_code == 502
-
-
-def test_period_starts_default_to_utc(monkeypatch):
-    monkeypatch.setattr(deck.settings, "timezone", "UTC")
-    now = datetime(2026, 12, 16, 3, 0, tzinfo=UTC)
-    assert deck.period_start("week", now) == datetime(2026, 12, 14, 0, 0, tzinfo=UTC)
-    assert deck.period_start("month", now) == datetime(2026, 12, 1, 0, 0, tzinfo=UTC)
-
-
-def test_period_starts_are_monday_and_the_first_in_the_local_time_zone(monkeypatch):
-    monkeypatch.setattr(deck.settings, "timezone", "Etc/GMT+5")  # fixed UTC-5
-    # Wed 2026-12-16 03:00 UTC is still Tue 22:00 locally.
-    now = datetime(2026, 12, 16, 3, 0, tzinfo=UTC)
-    assert deck.period_start("week", now) == datetime(2026, 12, 14, 5, 0, tzinfo=UTC)
-    assert deck.period_start("month", now) == datetime(2026, 12, 1, 5, 0, tzinfo=UTC)
-    # Mon 2026-12-14 02:00 UTC is still Sunday evening locally: the week began the Monday before.
-    early = datetime(2026, 12, 14, 2, 0, tzinfo=UTC)
-    assert deck.period_start("week", early) == datetime(2026, 12, 7, 5, 0, tzinfo=UTC)
-
-
-def test_week_and_month_count_only_anchors_given_in_their_period(db, people, jf):
-    guest_title(db, people["ben"], ext=1)
-    jf["library"] = [lib_item(1)]
-    for who in ("ana", "cy"):
-        client_for(people[who]).put("/api/deck/anchor/movie/1")
-    now = datetime.now(UTC)
-    week_start = deck.period_start("week", now)
-    month_start = deck.period_start("month", now)
-    # cy's anchor: last week but (maybe) this month; ana's: this week.
-    last_week = (week_start - timedelta(days=1)).isoformat(timespec="seconds")
-    db.execute("UPDATE deck_anchors SET created_at = ? WHERE user_id = ?", (last_week, people["cy"]["id"]))
-    db.commit()
-    ana = client_for(people["ana"])
-    assert board(ana)[0]["anchors"] == 1
-    month = board(ana, "month")
-    assert month[0]["anchors"] == (2 if week_start - timedelta(days=1) >= month_start else 1)
-    # Before this month: only in neither.
-    db.execute(
-        "UPDATE deck_anchors SET created_at = ? WHERE user_id = ?",
-        ("2020-01-01T00:00:00+00:00", people["cy"]["id"]),
-    )
-    db.commit()
-    assert board(ana, "month")[0]["anchors"] == 1
-    # The default is the week, and there is no all-time.
-    assert ana.get("/api/deck/leaderboard").json() == ana.get("/api/deck/leaderboard?period=week").json()
-    assert ana.get("/api/deck/leaderboard?period=all").status_code == 422
 
 
 def test_opting_out_hides_cards_and_leaderboard_rows_but_anchors_given_still_count(db, people, jf):

@@ -7,7 +7,7 @@ import { direction, distance, isBackKey, nextFocus, sameAgain, type Direction, t
 import { handleBack } from './tvBack.js';
 import { createRepeat, SETTLE } from './tvRepeat.js';
 import { ROW_SELECTOR, trackOffset } from './rowScroll.js';
-import { watchPosters } from './tvExpand.js';
+import { enter, isSearchBox, rest } from './tvType.js';
 import { closeAsked, railAsk } from './tvState';
 
 declare global {
@@ -63,7 +63,6 @@ function usable(el: HTMLElement) {
 
 /** Everything the remote can reach now: the open sheet's controls, or the page's and the rail's. */
 function targets(): HTMLElement[] {
-  // The Search page's text box stays reachable: focusing it hands focus to the letter grid (no keyboard opens).
   return [...(openDialog() ?? document.body).querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
 }
 
@@ -150,8 +149,11 @@ const nearest = (list: HTMLElement[], rect: NavRect) =>
 /** Focus is on nothing the remote can use (the page changed, a list reloaded): put it somewhere sensible. */
 function settle(wait = true) {
   if (openDialog()?.inert) return; // closing; the next change is the close itself
-  const list = targets();
   const active = document.activeElement as HTMLElement | null;
+  // The usual case (the page changed around a focused control) is answered without scanning the page.
+  const dialog = openDialog();
+  if (active?.matches(FOCUSABLE) && (dialog?.contains(active) ?? true) && usable(active)) return;
+  const list = targets();
   if (active && list.includes(active)) return;
   if (openDialog()) return focus(firstControl(list));
   const main = list.filter((el) => el.closest('main'));
@@ -204,7 +206,31 @@ export function pickFromRail(hash: string, ask: 'search' | 'home' | null = null)
 
 const scrollStep = (dir: Direction) => scrollBy({ top: (dir === 'down' ? 0.5 : -0.5) * innerHeight });
 
+/**
+ * Left or Right along a poster row needs no geometry: it is the card beside this one. Null when there is
+ * none (the row's end) or a card holds more than one control; the general search then decides.
+ */
+function besideInRow(el: HTMLElement | null, dir: Direction): HTMLElement | null {
+  if (!el || (dir !== 'left' && dir !== 'right') || openDialog()) return null;
+  const row = rowOf(el);
+  let item: HTMLElement | null = el;
+  while (item && item.parentElement !== row) item = item.parentElement;
+  if (!row || !item) return null;
+  const beside = (dir === 'left' ? item.previousElementSibling : item.nextElementSibling) as HTMLElement | null;
+  if (!beside) return null;
+  const controls = (node: HTMLElement) =>
+    node.matches(FOCUSABLE) ? [node] : [...node.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const next = controls(beside);
+  return controls(item).length === 1 && next.length === 1 ? next[0] : null;
+}
+
 function move(dir: Direction) {
+  const beside = besideInRow(document.activeElement as HTMLElement | null, dir);
+  if (beside) {
+    remember(beside);
+    focus(beside);
+    return;
+  }
   const list = targets();
   const active = document.activeElement as HTMLElement | null;
   if (isPage(active) && !openDialog()) {
@@ -231,6 +257,8 @@ function move(dir: Direction) {
 
 /** True when the arrow still has somewhere to go inside a text field. */
 function movesCaret(el: Element | null, dir: Direction) {
+  // A search box is edited on the keyboard, which has its own arrows; here they always move on.
+  if (isSearchBox(el)) return false;
   const text =
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(text|search|password|email|url)$/.test(el.type));
   if (!text || (el instanceof HTMLInputElement && (dir === 'up' || dir === 'down'))) return false;
@@ -301,7 +329,10 @@ function onKey(event: KeyboardEvent) {
   } else if (event.key === 'Enter') {
     if (active instanceof HTMLElement) remember(active);
     // Links and buttons answer Select by themselves; these do not.
-    if (active instanceof HTMLInputElement && (active.type === 'checkbox' || active.type === 'radio')) {
+    if (active instanceof HTMLInputElement && isSearchBox(active)) {
+      event.preventDefault();
+      if (!event.repeat) enter(active, event.code);
+    } else if (active instanceof HTMLInputElement && (active.type === 'checkbox' || active.type === 'radio')) {
       event.preventDefault();
       active.click();
     } else if (active instanceof HTMLSelectElement) {
@@ -372,8 +403,10 @@ export function startTvNav() {
   window.spyglassBack = goBack;
   addEventListener('keydown', onKey, true);
   addEventListener('focusin', onFocus);
+  addEventListener('focusout', (e) => {
+    if (isSearchBox(e.target as Element)) rest(e.target as HTMLInputElement);
+  });
   addEventListener('hashchange', onHash);
-  watchPosters();
   new MutationObserver(schedule).observe(document.body, {
     childList: true,
     subtree: true,

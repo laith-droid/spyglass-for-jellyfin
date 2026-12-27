@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     auto_add_users: bool = False
     # Jellyfin user id whose library access and display settings a new account copies. Empty: none.
     new_user_template_id: str = ""
-    # IANA time zone (e.g. "Europe/Paris") where the Deck's "this week" / "this month" begin.
+    # IANA time zone (e.g. "Europe/Paris") of this server. Nothing reads it at the moment.
     timezone: str = "UTC"
     # Jellyfin user id credited on the Deck for titles nobody requested (the server owner). Empty: they
     # read "New on the server" and count for no one.

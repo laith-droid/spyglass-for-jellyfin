@@ -18,6 +18,10 @@
   import { openFlares } from '../lib/flares';
   import { motionTime } from '../lib/motion';
   import { isBurning, ticketWords } from '../lib/states';
+  import { tvMode } from '../lib/tvSeam';
+
+  // On TV the search box opens the keyboard on Select only (tv/tvType.js).
+  const tv = tvMode();
 
   const NOTE_MAX = 500;
   const issues: { value: TicketIssue; label: string }[] = [
@@ -198,7 +202,8 @@
     {:else}
       <label>
         Title
-        <input type="search" bind:value={query} placeholder="Search the library" autocomplete="off" />
+        <input type="search" bind:value={query} placeholder="Search the library" autocomplete="off"
+          inputmode={tv ? 'none' : undefined} data-tv-search={tv ? '' : undefined} enterkeyhint={tv ? 'done' : undefined} />
       </label>
       {#if searchError}<p class="error" role="alert">{searchError}</p>{/if}
       {#if searching && titles === null}

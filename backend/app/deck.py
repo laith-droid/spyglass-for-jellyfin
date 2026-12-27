@@ -24,7 +24,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from app import db
 from app.config import normalise_id, settings
@@ -40,6 +39,7 @@ log = logging.getLogger(__name__)
 WINDOW_DAYS = 30
 MAX_CARDS = 60
 LEADERBOARD_SIZE = 20
+RECENT_DAYS = 7  # the rolling window behind "+N this week"
 SEERR_CACHE_SECONDS = 300.0
 Key = tuple[str, int]  # ("movie", tmdb id) or ("series", tvdb id)
 _seerr_read_at: float | None = None
@@ -183,29 +183,22 @@ def anchor_state(conn: sqlite3.Connection, user_id: int, key: Key) -> dict:
     return anchor_states(conn, user_id, [key])[key]
 
 
-def period_start(period: str, now: datetime | None = None) -> datetime:
-    """Start (UTC) of the current calendar week (Monday) or month, in the GL_TIMEZONE time zone."""
-    local = (now or datetime.now(UTC)).astimezone(ZoneInfo(settings.timezone))
-    if period == "week":
-        local = local - timedelta(days=local.weekday())
-    elif period == "month":
-        local = local.replace(day=1)
-    else:
-        raise ValueError(period)
-    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+def _recent_since(now: datetime | None = None) -> str:
+    """Start of the rolling last 7 days, in the format the anchors' timestamps use."""
+    since = (now or datetime.now(UTC)).astimezone(UTC) - timedelta(days=RECENT_DAYS)
+    return since.isoformat(timespec="seconds")
 
 
-def period_counts(conn: sqlite3.Connection, key: Key, now: datetime | None = None) -> dict[str, int]:
-    """The anchors one title got this week and this month, whether or not it is in the top of the board."""
-    since = [period_start(p, now).isoformat(timespec="seconds") for p in ("week", "month")]
+def title_counts(conn: sqlite3.Connection, key: Key, now: datetime | None = None) -> dict[str, int]:
+    """The anchors one title has in all and got in the last 7 days, whether or not it is on the board."""
     row = conn.execute(
         """
-        SELECT COALESCE(SUM(created_at >= ?), 0) AS week, COALESCE(SUM(created_at >= ?), 0) AS month
+        SELECT COUNT(*) AS total, COALESCE(SUM(created_at >= ?), 0) AS recent
         FROM deck_anchors WHERE kind = ? AND ext_id = ?
         """,
-        (*since, *key),
+        (_recent_since(now), *key),
     ).fetchone()
-    return {"week": row["week"], "month": row["month"]}
+    return {"total": row["total"], "recent": row["recent"]}
 
 
 async def leaderboard(
@@ -214,22 +207,20 @@ async def leaderboard(
     jellyfin: JellyfinClient,
     seerr: SeerrClient | None,
     public_url: str,
-    period: str,
     now: datetime | None = None,
 ) -> list[dict]:
-    """Titles ranked by gold anchors given this calendar week (from Monday) or month, in GL_TIMEZONE;
-    ties go to more all-time anchors, then the most recent anchor. Any title the viewer's Jellyfin lists
+    """Titles ranked by all the gold anchors they have (it never resets); ties go to the most recent
+    anchor. Each row also says how many came in the last 7 days. Any title the viewer's Jellyfin lists
     can rank, however long ago it was added. Titles from hidden adders are left out.
 
     Raises JellyfinError (or ValueError and the like on a bad answer) when the library cannot be read."""
-    since = period_start(period, now).isoformat(timespec="seconds")
     ranked = conn.execute(
         """
-        SELECT kind, ext_id, SUM(created_at >= ?) AS n FROM deck_anchors
-        GROUP BY kind, ext_id HAVING n > 0
-        ORDER BY n DESC, COUNT(*) DESC, MAX(created_at) DESC, kind, ext_id
+        SELECT kind, ext_id, COUNT(*) AS n, SUM(created_at >= ?) AS recent FROM deck_anchors
+        GROUP BY kind, ext_id
+        ORDER BY n DESC, MAX(created_at) DESC, kind, ext_id
         """,
-        (since,),
+        (_recent_since(now),),
     ).fetchall()
     if not ranked:
         return []
@@ -262,6 +253,7 @@ async def leaderboard(
                 "year": year if isinstance(year, int) else 0,
                 "poster": jellyfin_image(item_id, "poster"),
                 "anchors": r["n"],
+                "recent": r["recent"],
                 "anchored": key in mine,
                 "added_by": names.get(adder) if adder is not None else None,
                 "play_url": play_link(public_url, item_id),

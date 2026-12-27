@@ -15,6 +15,7 @@
   import Nightfall from './Nightfall.svelte';
   import Skeleton from './Skeleton.svelte';
   import Wordmark from './Wordmark.svelte';
+  import { tvParts } from './tvSeam';
 
   // onPicked: a saved account was opened. onSignedIn: an account was added (a fresh sign-in).
   interface Props { onPicked: (me: Me) => void; onSignedIn: (me: Me) => void }
@@ -44,6 +45,9 @@
     }
   }
   load();
+  // The last account's Home starts loading while the choice is being made.
+  const { tvData } = tvParts();
+  tvData.preload();
 
   async function pick(a: DeviceAccount) {
     if (busy !== null) return;
@@ -69,6 +73,7 @@
     busy = a.user_id;
     try {
       await removeDeviceAccount(a.user_id);
+      tvData.forget();
       status = `Removed ${a.name} from this TV.`;
       await load();
       if (!accounts?.length) mode = 'pick';
@@ -197,8 +202,10 @@
                 onclick={() => (mode === 'manage' ? remove(a) : pick(a))}
               >
                 <span class="face" aria-hidden="true">
-                  {a.name.slice(0, 1).toUpperCase()}
-                  {#if !noPicture[a.user_id]}
+                  <!-- The initial only for an account without a picture, so it never flashes before one. -->
+                  {#if noPicture[a.user_id]}
+                    {a.name.slice(0, 1).toUpperCase()}
+                  {:else}
                     <img src={a.image_url} alt="" onerror={() => (noPicture[a.user_id] = true)} />
                   {/if}
                 </span>

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 (2026-12-27)
+
+- New: a row for each streaming service (Netflix, Apple TV, Disney+, HBO Max, Prime Video, Hulu, Peacock, Paramount+)
+  under the Popular rows, newest first. Needs Seerr. The services and the region (US) are one table in
+  `backend/app/discover.py`
+- Changed: Popular movies and Popular shows now list titles that are on one of those services in the US and have at
+  least 25 ratings, instead of the worldwide list
+- Changed: the Deck's leaderboard is an all-time total that never resets. Titles anchored in the last 7 days show
+  "+N this week"
+- A request shows at once on every copy of that title on the page
+- TV mode: Select on a search box opens the TV's own keyboard; rows are remembered and loaded ahead, and pictures fade
+  into each other; long titles, rank numbers and the Filters button are no longer cut off
+
 ## 1.0.2 (2026-12-26)
 
 - Fixed: "Save as PDF" in the guest guide did nothing in the app on an iPhone's home screen. Spyglass now makes the PDF

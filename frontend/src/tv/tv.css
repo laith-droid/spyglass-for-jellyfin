@@ -165,9 +165,16 @@ html.tv :is(.recent-card, .picked-card) { flex: 0 0 11vw; width: 11vw; max-width
 /* With the hero on top (lib/TvHero.svelte), the focused row is centred in what is left below it. */
 html.tv.tv-has-hero { scroll-padding-top: 46vh; }
 html.tv.tv-has-hero.tv-hero-slim { scroll-padding-top: 23vh; }
+/* Filters lies over the hero's top left corner, above the hero (same z-index, later in the page): it takes
+   no room in the flow, so it is there before it is focused, nothing moves when it is, and its ring is whole.
+   Under the slim hero it goes, so Up from a lower row only finds the row above. */
+html.tv .tv-hero ~ .filters { position: fixed; z-index: 2; top: var(--safe-y); left: calc(var(--rail) + 1.4rem); margin: 0; }
+html.tv.tv-hero-slim .tv-hero ~ .filters { visibility: hidden; }
 /* The focused poster grows a little more than other controls; rows and grids have the room. */
 html.tv .card .open:focus { transform: scale(1.08); }
 html.tv :is(.recent-heading, .picked-heading) { font-size: 1.3rem; }
+/* The focused row's heading stays above the slim hero's fade (TvHero.svelte): only the row leaving fades. */
+html.tv main h3:has(+ :focus-within) { position: relative; z-index: 2; }
 html.tv .poster-grid { gap: 1.6rem 1.4rem; }
 
 /* Posters have no buttons, so the search placeholders keep no room for one. */

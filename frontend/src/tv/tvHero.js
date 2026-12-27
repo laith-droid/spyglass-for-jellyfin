@@ -31,19 +31,6 @@ export function heroRating(ratings) {
   return first ? `${first.short} ${first.value}` : null;
 }
 
-/** A few title lookups, so moving back and forth does not ask again. The oldest goes first. */
-export function createHeroCache(max = 30) {
-  const map = new Map();
-  return {
-    get: (key) => map.get(key),
-    set(key, value) {
-      map.delete(key);
-      map.set(key, value);
-      if (map.size > max) map.delete(map.keys().next().value);
-    },
-  };
-}
-
 /** What counts as a "row" for the hero: a poster row, or one entry of Quarters' lists. */
 export const HERO_ROWS = '.recent-row, .picked-row, .requests > li, .items > li';
 

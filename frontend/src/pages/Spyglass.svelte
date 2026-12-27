@@ -15,6 +15,7 @@
     getDiscover,
     getOnServer,
     getPerson,
+    getServiceRows,
     getTitle,
     requestMovie,
     requestSeason,
@@ -25,6 +26,7 @@
     type RequestResult,
     type SearchHit,
     type SeasonHit,
+    type ServiceRow,
     type TitleDetails,
   } from '../lib/api';
   import FilterSheet from '../lib/FilterSheet.svelte';
@@ -35,6 +37,7 @@
   import PlayButton from '../lib/PlayButton.svelte';
   import RequestSheet from '../lib/RequestSheet.svelte';
   import { requestOptimistically } from '../lib/optimistic.js';
+  import { titleCopies } from '../lib/titleCopies.js';
   import { track } from '../lib/events';
   import { createSearchScheduler } from '../lib/searchTiming.js';
   import AskSheet from '../lib/AskSheet.svelte';
@@ -125,18 +128,46 @@
     ['movies', 'Popular movies'],
     ['shows', 'Popular shows'],
   ] as const;
-  let rows = $state<Record<'trending' | 'movies' | 'shows', SearchHit[]>>({ trending: [], movies: [], shows: [] });
+  // TV mode starts from the rows saved for this account and replaces them as the fresh ones arrive.
+  const tvData = tvMode() ? tvParts().tvData : null;
+  const saved = tvData?.savedHome();
+  let rows = $state<Record<'trending' | 'movies' | 'shows', SearchHit[]>>(
+    saved?.rows ?? { trending: [], movies: [], shows: [] },
+  );
+  // Rows not answered yet: TV keeps a placeholder in each one's place, so nothing jumps.
+  let waiting = $state({ trending: true, movies: true, shows: true });
   // TV mode waits for all of them, so focus starts on the first row's first poster.
   let rowsPending = $state<number>(ROWS.length);
   $effect(() => {
     const controller = new AbortController();
     for (const [row] of ROWS) {
-      getDiscover(row, NO_FILTERS, controller.signal)
+      (tvData?.takeRow(row) ?? getDiscover(row, NO_FILTERS, controller.signal))
         .then((r) => (rows[row] = r.hits))
         .catch(() => {})
-        .finally(() => (rowsPending -= 1));
+        .finally(() => {
+          rowsPending -= 1;
+          waiting[row] = false;
+        });
     }
     return () => controller.abort();
+  });
+
+  // A row per streaming service, under those. Asked for only once they are in, so it never delays them.
+  let serviceRows = $state<ServiceRow[]>(saved?.serviceRows ?? []);
+  let servicesPending = $state(true);
+  let topRowsIn = $derived(rowsPending === 0);
+  $effect(() => {
+    if (!topRowsIn) return;
+    const controller = new AbortController();
+    getServiceRows(controller.signal)
+      .then((r) => (serviceRows = r))
+      .catch(() => {})
+      .finally(() => (servicesPending = false));
+    return () => controller.abort();
+  });
+
+  $effect(() => {
+    if (tvData && !servicesPending) tvData.keepHome({ rows, serviceRows });
   });
 
   // With filters set and nothing typed, Browse is one list of what matches them.
@@ -270,7 +301,12 @@
   const TvHero = tv ? tvParts().TvHero : null;
   let tvMovies = $derived((results ?? []).filter((h) => h.kind === 'movie'));
   let tvShows = $derived((results ?? []).filter((h) => h.kind !== 'movie'));
-  let anyRow = $derived(ROWS.some(([r]) => rows[r].length > 0));
+  // The first row's place is still a placeholder: TV's focus waits for it.
+  let firstRowPending = $derived.by(() => {
+    const first = ROWS.find(([r]) => rows[r].length > 0 || waiting[r]);
+    return !!first && rows[first[0]].length === 0;
+  });
+  let anyRow = $derived(ROWS.some(([r]) => rows[r].length > 0) || serviceRows.length > 0);
   // TV's hero belongs to browsing (the rows, or the filtered list), not to a typed search.
   // Search on TV is the letter grid on the left and the results on the right; Home is the hero and rows.
   let searchMode = $state(false);
@@ -285,7 +321,7 @@
   );
   let searchInput = $state<HTMLInputElement | null>(null);
   let keysEl = $state<HTMLElement | null>(null);
-  // The letter last pressed; the box hands focus back to it.
+  // The letter last pressed; the rail's Search returns to it.
   let lastKey = '';
   function focusKeys() {
     const keys = keysEl?.querySelectorAll<HTMLElement>('button');
@@ -343,15 +379,27 @@
       return;
     }
     const controller = new AbortController();
-    pageLoading = true;
-    getTitle(r.kind, r.id, controller.signal)
+    // TV mode: the hero has usually read this title already, so it shows at once and is checked again.
+    const key = `${r.kind}:${r.id}`;
+    const known = tvData?.titles.peek(key);
+    const seen = () => track('request_open', r.kind === 'movie' ? 'movie' : 'season');
+    if (known) {
+      page = known;
+      seen();
+    }
+    pageLoading = !known;
+    (tvData ? tvData.titles.load(key) : getTitle(r.kind, r.id, controller.signal))
       .then((t) => {
-        page = t;
-        track('request_open', r.kind === 'movie' ? 'movie' : 'season');
+        if (controller.signal.aborted) return;
+        if (!known) seen();
+        if (!known || JSON.stringify(known) !== JSON.stringify(t)) page = t;
       })
       .catch((e: Error) => {
         if (controller.signal.aborted) return;
-        if (e instanceof ApiError && e.status === 404) pageNotFound = true;
+        const gone = e instanceof ApiError && e.status === 404;
+        if (known && !gone) return;
+        page = null;
+        if (gone) pageNotFound = true;
         else pageError = e.message;
       })
       .finally(() => {
@@ -404,14 +452,17 @@
     return { icon: 'clock' as const, tone: words.tone, label: words.caption };
   }
 
-  // A request, add or ask made on the title page also shows in the results kept under it (the page
-  // itself is read fresh each time it opens). Applying a change twice is harmless.
-  function mirror(t: SearchHit, season: number | null, change: (item: { state: HitState; asked?: boolean }) => void) {
-    const hit = results?.find((h) => keyOf(h) === keyOf(t));
-    if (!hit) return;
-    const item = season === null ? hit : hit.seasons.find((s) => s.number === season);
-    if (item) change(item);
-  }
+  // Every title the page holds: one can be in several rows and lists, and a request, add or ask has
+  // to show on each copy (the title page itself is read fresh each time it opens).
+  const held = (title: SearchHit): SearchHit[] => [
+    title,
+    ...(results ?? []),
+    ...onServer,
+    ...Object.values(rows).flat(),
+    ...serviceRows.flatMap((r) => r.hits),
+    ...(browsed ?? []),
+    ...(person?.hits ?? []),
+  ];
 
   // The movie or season whose confirm sheet is open. Once requested, `item` (the movie hit or the
   // season row) turns to "added", so it shows as charted without a new search.
@@ -453,16 +504,15 @@
     };
   }
 
-  // The receipt and the card behind it should agree as soon as the server confirms.
-  // Capture the item before awaiting: the guest can dismiss the sheet during a request.
-  // The card flips to "added" at once and goes back if the server refuses (the sheet shows why).
+  // The receipt and the cards behind it should agree as soon as the server confirms.
+  // Capture the items before awaiting: the guest can dismiss the sheet during a request.
+  // Every copy flips to "added" at once and goes back if the server refuses (the sheet shows why).
   function sendRequest() {
     const pending = requesting!;
-    const targets: { state: HitState }[] = [pending.item];
-    mirror(pending.hit, pending.season, (item) => {
-      if (item !== pending.item) targets.push(item);
-    });
-    return requestOptimistically(targets, pending.send);
+    const { items, shows } = titleCopies(held(pending.hit), pending.hit, pending.season);
+    const targets = [...new Set([pending.item, ...items, ...shows])];
+    // A request changes what a title answers: read it again next time.
+    return requestOptimistically(targets, pending.send).finally(() => tvData?.titles.clear());
   }
 
   // The main-library season whose add (admin) or ask (guest) sheet is open.
@@ -476,13 +526,14 @@
   }
 
   function closeAsk(done: boolean) {
+    if (done) tvData?.titles.clear();
     if (done && asking) {
       const change = (item: { state: HitState; asked?: boolean }) => {
         if (admin) item.state = 'added';
         else item.asked = true;
       };
       change(asking.season);
-      mirror(asking.hit, asking.season.number, change);
+      titleCopies(held(asking.hit), asking.hit, asking.season.number).items.forEach(change);
     }
     asking = null;
   }
@@ -574,9 +625,20 @@
 <!-- One scrolling row of cards (a wrapping grid from tablet width up). -->
 {#snippet row(heading: string, hits: SearchHit[], first = true)}
   <h3 class="recent-heading">{heading}</h3>
-  <div class="recent-row" data-tv-first={first ? '' : undefined}>
+  <!-- data-tv-top: TV shows the page from the top while the focused poster fits there, so rows stay put. -->
+  <div class="recent-row" data-tv-first={first ? '' : undefined} data-tv-top={tv && first ? '' : undefined}>
     {#each hits as hit (keyOf(hit))}
       <div class="recent-card">{@render card(hit)}</div>
+    {/each}
+  </div>
+{/snippet}
+
+<!-- TV: a row not answered yet, at a row's height. -->
+{#snippet rowSlot(heading: string)}
+  <h3 class="recent-heading">{heading || ' '}</h3>
+  <div class="recent-row" aria-hidden="true">
+    {#each [1, 2, 3, 4, 5, 6] as n (n)}
+      <div class="recent-card placeholders"><Skeleton poster /><div class="lines"></div></div>
     {/each}
   </div>
 {/snippet}
@@ -646,19 +708,19 @@
 <section class="tv-search">
   <h2 class="sr-only">Spyglass</h2>
   <div class="tv-left">
-    <!-- Voice on Fire TV types into a focused field, so this one stays; the grid is the way to type. -->
+    <!-- Select opens the Fire TV keyboard (tv/tvType.js); the grid below is for quick edits. -->
     <label class="searchbox">
       <Icon name="spyglass" size={22} />
-      <!-- Reachable from the remote, but focusing or selecting the box moves focus to the letters (no keyboard opens). -->
       <input
         type="search"
         inputmode="none"
+        data-tv-search
+        enterkeyhint="done"
         placeholder="Type or say a title"
         aria-label="Search movies, TV shows and actors"
         autocomplete="off"
         bind:value={query}
         bind:this={searchInput}
-        onfocus={() => focusKeys()}
       />
     </label>
     <div class="keys" role="group" aria-label="Letters" style:--cols={COLUMNS} bind:this={keysEl}>
@@ -729,7 +791,7 @@
   </div>
 </section>
 {:else}
-<section aria-busy={tv && rowsPending > 0 && query === '' ? 'true' : undefined}>
+<section aria-busy={tv && firstRowPending && query === '' ? 'true' : undefined}>
   <h2 class="sr-only">Spyglass</h2>
   {#if hero && TvHero}<TvHero />{/if}
   {#if !tv}
@@ -794,7 +856,7 @@
     {:else if browsed && browsed.length === 0}
       <p class="empty center">Nothing matches those filters. Try loosening one.</p>
     {:else if browsed}
-      <div class="poster-grid" data-tv-first class:refining={browseLoading} aria-busy={browseLoading}>
+      <div class="poster-grid" data-tv-first data-tv-top={tv ? '' : undefined} class:refining={browseLoading} aria-busy={browseLoading}>
         {#each browsed as hit, index (keyOf(hit))}{@render card(hit, index)}{/each}
       </div>
     {:else}
@@ -814,8 +876,13 @@
     {/if}
 
     {#each ROWS as [name, heading] (name)}
-      {#if rows[name].length > 0}{@render row(heading, rows[name])}{/if}
+      {#if rows[name].length > 0}{@render row(heading, rows[name])}
+      {:else if tv && waiting[name]}{@render rowSlot(heading)}{/if}
     {/each}
+    {#each serviceRows as service (service.name)}
+      {@render row(service.name, service.hits)}
+    {/each}
+    {#if tv && servicesPending && serviceRows.length === 0}{@render rowSlot('')}{/if}
   {/if}
 </section>
 {/if}
@@ -889,6 +956,8 @@
   /* Refining: the old results quiet down at once, so the screen never looks idle while we ask. */
   .poster-grid.refining { opacity: 0.55; }
   .placeholders { pointer-events: none; }
+  /* TV's row placeholders: the caption's two lines, so the real row takes the same height. */
+  .recent-card.placeholders { --title-line: 1.36rem; --subtitle-line: 1.36rem; }
   .lines {
     display: grid;
     padding-top: 0.35rem;

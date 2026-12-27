@@ -133,6 +133,7 @@ class FakeSeerr:
 def seerr(client, monkeypatch):  # noqa: F811
     fake = FakeSeerr()
     monkeypatch.setattr(discover_mod, "_tvdb_ids", {})
+    monkeypatch.setattr(discover_mod, "_service_cache", {})
 
     async def override():
         async with SeerrClient(SEERR_URL, SEERR_KEY, transport=httpx.MockTransport(fake.handle)) as s:
@@ -475,3 +476,116 @@ def test_seerr_query_spaces_are_percent_20_not_plus():
     asyncio.run(run())
     url = str(seen[0].url)
     assert "query=keanu%20reeves" in url and "+" not in url
+
+
+# --- streaming service rows --------------------------------------------------------------------------
+
+
+def discover_calls(seerr):
+    return [r for r in seerr.requests if "/discover/" in r.url.path]
+
+
+def test_popular_rows_ask_for_us_services_and_enough_ratings(client, seerr):
+    get(client, "/api/discover", row="movies")
+    get(client, "/api/discover", row="shows")
+    calls = discover_calls(seerr)
+    assert len(calls) == 2
+    for call in calls:
+        assert call.url.params["watchRegion"] == "US"
+        assert call.url.params["voteCountGte"] == "25"
+        assert call.url.params["watchProviders"] == "8|350|337|1899|9|15|386|2303|2616"
+    # The filtered list is the guest's own question: none of that is added to it.
+    seerr.requests.clear()
+    get(client, "/api/discover", row="filtered", type="movie", genre="scifi")
+    (call,) = discover_calls(seerr)
+    assert "watchProviders" not in call.url.params and "voteCountGte" not in call.url.params
+
+
+def test_service_rows_merge_by_date_without_future_titles(client, seerr):
+    seerr.discover["movies"] = [
+        {"id": 700, "title": "Not out", "releaseDate": "2999-01-01"},
+        {"id": 438631, "title": "Dune", "releaseDate": "2021-09-15"},
+        {"id": 841, "title": "Dune", "releaseDate": "1984-12-14"},
+        {"id": 701, "title": "Undated"},
+    ]
+    seerr.discover["tv"] = [
+        {"id": 90001, "name": "Dune: Prophecy", "firstAirDate": "2024-11-17"},
+        {"id": 90002, "name": "Duneless", "firstAirDate": "2020-01-01"},
+    ]
+    rows = get(client, "/api/discover/services")
+    names = ["Netflix", "Apple TV", "Disney+", "HBO Max", "Prime Video", "Hulu", "Peacock", "Paramount+"]
+    assert [r["name"] for r in rows] == names
+    for row in rows:
+        assert [(h["title"], h["year"], h["state"]) for h in row["hits"]] == [
+            ("Dune: Prophecy", 2024, "play"),
+            ("Dune", 2021, "play"),
+            ("Duneless", 2020, "request"),
+            ("Dune", 1984, "request"),
+        ]
+    calls = discover_calls(seerr)
+    assert len(calls) == 16
+    movie = next(r for r in calls if r.url.path.endswith("/movies"))
+    assert movie.url.params["sortBy"] == "primary_release_date.desc"
+    assert movie.url.params["primaryReleaseDateLte"] < "2999"
+    show = next(r for r in calls if r.url.path.endswith("/tv"))
+    assert show.url.params["sortBy"] == "first_air_date.desc" and show.url.params["firstAirDateLte"]
+    assert {r.url.params["watchRegion"] for r in calls} == {"US"}
+    assert {r.url.params["voteCountGte"] for r in calls} == {"25"}
+    assert "2303|2616" in {r.url.params["watchProviders"] for r in calls}
+
+
+def test_a_show_two_tmdb_entries_resolve_to_is_in_a_service_row_once(client, seerr):
+    seerr.tv[90003] = {"externalIds": {"tvdbId": 400}}  # the same TVDB id as 90001
+    seerr.discover["movies"] = [SEARCH[1]]
+    seerr.discover["tv"] = [
+        {"id": 90003, "name": "Dune: Prophecy", "firstAirDate": "2020-01-01"},
+        {"id": 90001, "name": "Dune: Prophecy", "firstAirDate": "2024-11-17"},
+    ]
+    for row in get(client, "/api/discover/services"):
+        # Once, ahead of the 2021 movie: where the newer entry sorts.
+        assert [h["title"] for h in row["hits"]] == ["Dune: Prophecy", "Dune"]
+
+
+def test_service_rows_are_cached_for_an_hour(client, seerr, monkeypatch):
+    seerr.discover["movies"] = [SEARCH[2]]
+    get(client, "/api/discover/services")
+    get(client, "/api/discover/services")
+    assert len(discover_calls(seerr)) == 16
+    monkeypatch.setattr(discover_mod, "SERVICE_CACHE_SECONDS", 0)
+    get(client, "/api/discover/services")
+    assert len(discover_calls(seerr)) == 32
+
+
+def test_a_service_row_seerr_cannot_answer_is_left_out(client, seerr):
+    seerr.discover["movies"] = [SEARCH[2]]
+    original = seerr.handle
+
+    def netflix_fails(request):
+        if request.url.params.get("watchProviders") == "8":
+            return httpx.Response(500)
+        return original(request)
+
+    async def override():
+        transport = httpx.MockTransport(netflix_fails)
+        async with SeerrClient(SEERR_URL, SEERR_KEY, transport=transport) as s:
+            yield s
+
+    working = app.dependency_overrides[get_seerr]
+    app.dependency_overrides[get_seerr] = override
+    names = [r["name"] for r in get(client, "/api/discover/services")]
+    assert "Netflix" not in names and len(names) == 7
+    # The failure is not remembered.
+    app.dependency_overrides[get_seerr] = working
+    assert len(get(client, "/api/discover/services")) == 8
+
+
+def test_an_unreadable_show_is_left_out_of_its_row_only(client, seerr):
+    seerr.discover["movies"] = [SEARCH[2]]
+    seerr.discover["tv"] = [{"id": 5555, "name": "Unknown to Seerr", "firstAirDate": "2024-01-01"}]
+    rows = get(client, "/api/discover/services")
+    assert len(rows) == 8 and [h["title"] for h in rows[0]["hits"]] == ["Dune"]
+
+
+def test_service_rows_without_seerr_are_empty(client, seerr):
+    seerr.mode = "down"
+    assert get(client, "/api/discover/services") == []

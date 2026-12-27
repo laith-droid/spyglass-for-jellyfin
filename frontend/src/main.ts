@@ -21,7 +21,19 @@ const tvOn = detectTv({ ua: navigator.userAgent, search: location.search, storag
 listenForInstallPrompt();
 
 // TV mode fetches the TV front end first, so the first render already has it; phones never do.
-if (tvOn) (await loadTv()).startTvNav();
+if (tvOn) {
+  try {
+    (await loadTv()).startTvNav();
+    sessionStorage.removeItem('spyglass.reloaded');
+  } catch (e) {
+    // A cached shell from before a release can name a TV file that is gone: load once more (sw.js).
+    if (!sessionStorage.getItem('spyglass.reloaded')) {
+      sessionStorage.setItem('spyglass.reloaded', '1');
+      location.reload();
+    }
+    throw e;
+  }
+}
 
 export default mount(App, { target: document.getElementById('app')! });
 

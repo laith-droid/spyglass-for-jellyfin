@@ -200,6 +200,16 @@ export function getDiscover(
   return call<SearchResults>(`/discover?row=${row}${more ? `&${more}` : ''}`, { signal });
 }
 
+/** One streaming service's movies and shows, newest first. */
+export interface ServiceRow {
+  name: string;
+  hits: SearchHit[];
+}
+
+export function getServiceRows(signal?: AbortSignal): Promise<ServiceRow[]> {
+  return call<ServiceRow[]>('/discover/services', { signal });
+}
+
 /** An actor's or director's titles, newest first. */
 export interface PersonPage {
   person: PersonHit;
@@ -693,13 +703,13 @@ export interface AnchorState {
   own: boolean;
 }
 
-/** The answer to giving or taking back an anchor: also what the title got this week and month. */
+/** The answer to giving or taking back an anchor: also the title's all-time and last-7-days counts. */
 export interface AnchorChange extends AnchorState {
-  week: number;
-  month: number;
+  total: number;
+  recent: number;
 }
 
-/** A leaderboard row: a title, with the anchors it got in the period. */
+/** A leaderboard row: a title, with its all-time anchors and those of the last 7 days. */
 export interface Rank {
   kind: TitleKind;
   id: number;
@@ -707,6 +717,7 @@ export interface Rank {
   year: number;
   poster: string | null;
   anchors: number;
+  recent: number;
   anchored: boolean;
   added_by: string | null;
   play_url: string | null;
@@ -717,8 +728,8 @@ export function getDeck(signal?: AbortSignal): Promise<DeckCard[]> {
   return call<DeckCard[]>('/deck', { signal });
 }
 
-export function getLeaderboard(period: 'week' | 'month'): Promise<Rank[]> {
-  return call<Rank[]>(`/deck/leaderboard?period=${period}`);
+export function getLeaderboard(): Promise<Rank[]> {
+  return call<Rank[]>('/deck/leaderboard');
 }
 
 /** The states of many titles at once; ids are "movie:<tmdb id>" or "series:<tvdb id>". */

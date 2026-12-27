@@ -4,12 +4,12 @@
   // state with the main action, the description and, for shows, every season with its own action.
   // Anything the lookup does not know is left out. Spyglass owns the data and the sheets; this only shows.
   // TV mode has its own layout: one screen over the backdrop, a column of buttons on the left (Play first,
-  // and the only place a TV gives a gold anchor) and a show's seasons on the right. It grows out of its
-  // poster (tvExpand.js), and Back is the remote's.
+  // and the only place a TV gives a gold anchor) and a show's seasons on the right. It fades in
+  // (tvEnter.js), and Back is the remote's.
   import { getSimilar, type SearchHit, type SeasonHit, type TitleDetails } from './api';
   import { titlePath } from './titlePage.js';
   import PosterCard from './PosterCard.svelte';
-  import { expandFromPoster } from '../tv/tvExpand.js';
+  import { enterPage } from '../tv/tvEnter.js';
   import { tvMode } from './tvSeam';
   import { formatGB } from './storageBar.js';
   import { hitWords } from './states';
@@ -57,11 +57,19 @@
   let heading = $state<HTMLHeadingElement>();
 
   // A new title gets its images back and moves focus to its name, so screen readers hear where they are.
+  // A fresher answer for the same title (TV shows a saved one first) leaves the remote where it is.
+  let focusedFor = '';
   $effect(() => {
-    if (!title) return;
+    if (!title) {
+      focusedFor = '';
+      return;
+    }
     backdropOk = true;
     posterOk = true;
-    heading?.focus({ preventScroll: true });
+    const key = `${title.kind}:${title.tmdb_id}:${title.tvdb_id}`;
+    if (!heading || key === focusedFor) return;
+    focusedFor = key;
+    heading.focus({ preventScroll: true });
   });
 
   const anchorIdOf = (t: TitleDetails) => (t.kind === 'movie' ? t.tmdb_id : t.tvdb_id);
@@ -159,27 +167,31 @@
 {/snippet}
 
 {#if tv}
-<article class="tv-title" class:with-similar={similar.length > 0} use:expandFromPoster>
+<!-- Only a title on the server can get the similar row, so it takes the side layout from the start and nothing
+     moves when the row arrives. -->
+<article class="tv-title" class:side={title?.state === 'play'} class:with-similar={similar.length > 0} use:enterPage>
   {#if title}
     {#if title.backdrop && backdropOk}
       <img class="tv-backdrop" src={title.backdrop} alt="" onerror={() => (backdropOk = false)} />
     {/if}
     <div class="tv-main">
-      <h2 tabindex="-1" bind:this={heading}>{title.title}</h2>
-      {#if facts.length}
-        <p class="facts">
-          {#each facts as f, i (i)}<span>{f}</span>{/each}
-        </p>
-      {/if}
-      {#if ratings.length}
-        <ul class="ratings" aria-label="Ratings">
-          {#each ratings as r (r.name)}
-            <li aria-label={r.label}><span class="source">{r.short}</span> <strong>{r.value}</strong></li>
-          {/each}
-        </ul>
-      {/if}
-      {#if title.added_by}<p class="by">Added by {title.added_by}</p>{/if}
-      {#if title.overview}<p class="tv-overview">{title.overview}</p>{/if}
+      <div class="tv-info">
+        <h2 class:long={title.title.length > 24} tabindex="-1" bind:this={heading}>{title.title}</h2>
+        {#if facts.length}
+          <p class="facts">
+            {#each facts as f, i (i)}<span>{f}</span>{/each}
+          </p>
+        {/if}
+        {#if ratings.length}
+          <ul class="ratings" aria-label="Ratings">
+            {#each ratings as r (r.name)}
+              <li aria-label={r.label}><span class="source">{r.short}</span> <strong>{r.value}</strong></li>
+            {/each}
+          </ul>
+        {/if}
+        {#if title.added_by}<p class="by">Added by {title.added_by}</p>{/if}
+        {#if title.overview}<p class="tv-overview">{title.overview}</p>{/if}
+      </div>
       <div class="tv-actions" data-tv-first data-tv-pane="column">
         {#if title.state === 'play' && title.play_url}
           <PlayButton hit={title} target={playTarget} onchoose={() => onchooseplay(title!)} />
@@ -455,6 +467,8 @@
     box-sizing: border-box;
     display: flex;
     gap: 3vw;
+    /* Never a scroller (`hidden` would still be one): the heading stays where it starts. */
+    overflow: clip;
     padding: var(--safe-y) var(--safe-x) var(--safe-y) calc(var(--rail) + 1.4rem);
     background: var(--abyss);
   }
@@ -489,7 +503,18 @@
   }
   .similar-card { flex: 0 0 9vw; width: 9vw; min-width: 0; }
   .tv-main { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; text-shadow: 0 1px 6px #02070d; }
-  .tv-main h2 { font-size: 2.4rem; }
+  /* At most two lines, smaller for a long name; the block grows downwards from the top. */
+  .tv-main h2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    flex: none;
+    overflow: hidden;
+    font-size: 2.4rem;
+    line-height: 1.2;
+  }
+  .tv-main h2.long { font-size: 1.8rem; }
+  .tv-info { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
   .tv-main .facts, .by { color: #cadae8; }
   .by { margin: 0; }
   .tv-overview {
@@ -515,6 +540,10 @@
   }
   .tv-actions :global(.anchor:not(.gold)), .tv-actions .trailer { background: #02070dbf; }
   .tv-actions .request:not(:disabled) { color: #081929; background: var(--daybreak); border-color: transparent; }
+  /* A title on the server: the buttons stand beside the words, not under them, so all of them stay above
+     More like this. */
+  .side .tv-main { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; grid-template-rows: auto 1fr; column-gap: 2rem; }
+  .side .tv-actions { grid-column: 2; grid-row: 1 / span 2; align-self: start; width: auto; margin-top: 0; }
   .tv-seasons {
     position: relative;
     z-index: 1;

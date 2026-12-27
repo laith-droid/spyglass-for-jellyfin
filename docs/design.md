@@ -155,8 +155,8 @@ colours, a 2 px lighter line on top of each segment as the surface.
 a search box, a closed-by-default "Filters" button and nothing else above the fold. No "what others
 are watching": each friend's view is siloed. (Browse rows of public TMDB trending and popular
 titles, people pages and filters are welcome; they say nothing about other guests.) Below the box, the faint
-spyglass illustration and the line "Search for a movie, show or actor", then the Browse rows Trending, Popular movies and Popular shows
-(Picked for you and Recently added are Deck only). With a filter set and nothing typed, the rows give way to one list of matches.
+spyglass illustration and the line "Search for a movie, show or actor", then the Browse rows Trending, Popular movies and Popular shows,
+then one row per streaming service, movies and shows together, newest first (Picked for you and Recently added are Deck only). With a filter set and nothing typed, the rows give way to one list of matches.
 A person (actor or director) comes back above the results as a round photo, name and "known for"; tapping it
 opens their page (`#/spyglass/person/<id>`): their titles, newest first, as the usual cards. Results
 appear as poster cards. A show's card has a Seasons button (the title page) where a movie has its action; a
@@ -271,6 +271,9 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   first control. Up and down never lead between the page and the rail.
 - 5% safe area on every edge. 1rem is 24 px at 1080p. Poster rows scroll sideways.
 - No text under 24 px at 1080p; new smaller text goes on the floor list in `tv.css`.
+- The search boxes (Search, and Flare's "Search the library") open the Fire TV keyboard on Select only, never
+  when the D-pad moves onto them. Done or Back closes it and leaves focus on the box. The letter grid stays
+  under the Search box for quick edits.
 - Arrows move to the nearest control that way, Select activates. Focus is a light ring with a glow and a
   slight lift, never colour alone, and is never left on nothing.
 - Quarters starts at the top, porthole in view: on "Ask for more space", or on the "Asked for more space" line
@@ -286,18 +289,24 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   and enter this code." Codes last 5 minutes. "Sign in with password" is the fallback.
 - **Hero:** the top 45% of Home (browsing), Deck and Quarters shows the focused title: backdrop, name, year,
   rating, two lines of summary and "Added by <name>" (only for titles on the server). It stays put while the
-  rows scroll under it, at a fixed height; the name shows at once and the rest follows after a short rest.
+  rows scroll under it, at a fixed height; it changes once focus rests (~120 ms), and the old picture stays
+  until the next one is ready, then they crossfade (~250 ms).
+  Further down it is a slim band, and the row leaving under it fades out. On Home, **Filters** sits over the
+  hero's top left corner (not in the slim band), so it is always there and nothing moves when it takes focus.
 - **Posters have no buttons** (anywhere in TV mode): Select opens the title page. The cover carries a gold
   anchor with its count (only above zero) and the Requested clock; neither can be focused. Anchoring is on
   the title page. The focused poster grows with a glow.
 - **Title page:** one screen over the backdrop. Title block top-left (title, facts, ratings, "Added by <name>",
-  three lines of description). Under it a column of buttons, in this order: Play (focused first; or a still
+  three lines of description). The name takes at most two lines, smaller when long. Under it (beside it for a title on the server, so all stay above "More like this") a column of buttons, in this order: Play (focused first; or a still
   "Requested"), Request or Seasons, **Gold anchor** with its count (the only place a TV anchors), Watch
   trailer. A show's seasons are a list on the right that scrolls by itself: Right from the column goes in,
   Left comes back, and each season shows its state or its own Request. No Back button (the remote has one);
-  Back returns to the same poster in the same row. It grows out of its poster and shrinks back into it, not
+  Back returns to the same poster in the same row. It comes in with a short fade and slide (~200 ms), not
   with reduced motion.
-- **Deck** is three rows, no switches: Picked for you, Top 10 this week (big rank numerals), New on the server.
+- **Loading:** Home shows the rows saved from last time at once and refreshes them; a row not there yet holds
+  its place with a skeleton, so the order is fixed and nothing jumps. The app opens from the cached shell, so a
+  release shows one launch later.
+- **Deck** is three rows, no switches: Picked for you, Top 10 (all-time anchors, big rank numerals, "+N this week" on the cover), New on the server.
 - Play (title page, a title in Quarters) opens the Jellyfin Android TV app, never
   Swiftfin or the website, and never asks where to watch. A note at the bottom says "Opening Jellyfin. Look
   for <title>.", since the app may open on its home screen.

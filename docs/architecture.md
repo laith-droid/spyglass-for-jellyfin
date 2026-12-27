@@ -68,7 +68,7 @@
 11. **The Deck** (`#/deck`): a feed of titles added in the last 30 days that Jellyfin lists, with who added
     them, plus one reaction, a gold anchor (one per person per title, your own included, only counts are
     shown; on every poster of a title on the server, a show as one title when any season is there, read in one
-    batch per list with `GET /api/deck/anchors`), and a leaderboard of titles (not people), top 20 by anchors given ("this week" / "this month", calendar, in the GL_TIMEZONE time zone, UTC by default; ties: more all-time anchors, then the latest), each with who added it; any title the viewer's Jellyfin lists can rank, however old. A guest title's
+    batch per list with `GET /api/deck/anchors`), and a leaderboard of titles (not people), top 20 by all-time anchors (it never resets; ties: the latest anchor first), each with who added it and "+N this week" for the anchors of the last 7 days (rolling); any title the viewer's Jellyfin lists can rank, however old. A guest title's
     adder is its request owner (`requests.listed_at` marks when Jellyfin listed it; promoted titles keep it,
     removed ones leave the feed). A main-library title's adder is its Seerr requester (read only,
     `GL_SEERR_URL` / `GL_SEERR_API_KEY`, remembered in `deck_adders`); with none it reads "New on the
@@ -119,6 +119,8 @@ ownership and sizes are computed per season from episode files, not from tags.
   through Seerr's `/tv/{id}` (`externalIds.tvdbId`) before it gets a state; no TVDB id means shown but not
   requestable. Seerr not set up, down or slower than 2.5 s: typed search falls back to the Radarr/Sonarr
   lookup above (with the type, year and availability filters; `limited` tells the page when others were
-  skipped), and Browse rows are simply absent.
+  skipped), and Browse rows are simply absent. The Popular rows and the per-service rows
+  (`/api/discover/services`, table `SERVICES`, Seerr answers cached an hour) are limited to titles on those US
+  services with at least 25 ratings.
 - **PWA, not app stores**: iPhone "Add to Home Screen", Android "Install app"; updates on next open. Needs HTTPS.
 - **Not a Jellyfin plugin**: plugins are web-only, locked to one Jellyfin version and run inside Jellyfin.

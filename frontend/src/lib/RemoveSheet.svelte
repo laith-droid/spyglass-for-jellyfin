@@ -3,6 +3,7 @@
   import { removeFromLocker, type LockerItem } from './api';
   import { formatGB } from './storageBar.js';
   import { showSheet, closeSheet } from './sheet';
+  import { tvMode, tvParts } from './tvSeam';
 
   interface Props { item: LockerItem; onclose: (removed: boolean) => void }
   let { item, onclose }: Props = $props();
@@ -18,7 +19,9 @@
     phase = 'sending';
     message = '';
     try {
-      await removeFromLocker(item.id);
+      const removal = removeFromLocker(item.id);
+      // TV keeps title lookups for a while; they must not outlive the files, even if the sheet is closed first.
+      await (tvMode() ? tvParts().tvData.titles.clearAfter(removal) : removal);
       phase = 'removed';
     } catch (e) {
       phase = 'failed';

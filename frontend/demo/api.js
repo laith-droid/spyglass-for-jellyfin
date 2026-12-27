@@ -35,6 +35,7 @@ export function createDemo() {
   const find = (kind, id) => titles.find((t) => t.kind === kind && t.id === Number(id));
   const byId = (id) => titles.find((t) => t.id === id);
   const ids = (t) => ({ tmdb_id: t.kind === 'movie' ? t.id : t.id + 5000, tvdb_id: t.kind === 'series' ? t.id : null });
+  const recent = (n) => Math.floor(n / 2); // the share of a title's anchors from the last 7 days
   const play = (t) => (t.state === 'play' ? 'https://example.com/#demo' : null);
   const hit = (t) => ({
     kind: t.kind, title: t.title, year: t.year, overview: t.overview, poster: t.poster, ...ids(t), state: t.state,
@@ -97,6 +98,10 @@ export function createDemo() {
       if (shown === 'shows') return results(titles.filter((t) => t.kind === 'series'));
       return results(titles);
     }],
+    ['GET /discover/services', () => {
+      const newest = [...titles].sort((a, b) => b.year - a.year);
+      return ok([['Harbour+', 0], ['Tidewater', 1]].map(([name, n]) => ({ name, hits: newest.filter((_, i) => i % 2 === n).map(hit) })));
+    }],
     ['GET /recent', () => ok(titles.filter((t) => t.state === 'play').map(hit))],
     ['GET /picked', () => ok(titles.filter((t) => t.state === 'play').reverse().slice(0, 6).map(hit))],
     ['GET /similar/:kind/:id', () => ok(titles.filter((t) => t.state === 'play').slice(0, 6).map(hit))],
@@ -146,7 +151,7 @@ export function createDemo() {
       tickets.unshift({ id: ++next, media_type: t ? 'movie' : 'episode', jellyfin_item_id: 'demo', title: t?.title ?? 'Harbour Nine', issue: b.issue, note: b.note ?? '', status: 'open', created_at: ago(0), updated_at: ago(0) });
       return ok(tickets[0]);
     }],
-    ['GET /deck/leaderboard', () => ok(titles.filter((t) => t.state === 'play').map(card).sort((a, b) => b.anchors - a.anchors))],
+    ['GET /deck/leaderboard', () => ok(titles.filter((t) => t.state === 'play').map((t) => ({ ...card(t), recent: recent(card(t).anchors) })).sort((a, b) => b.anchors - a.anchors))],
     ['GET /deck/anchors', (_p, q) => ok(Object.fromEntries((q.get('ids') ?? '').split(',').filter((k) => anchors.has(k)).map((k) => [k, { ...anchors.get(k), own: false }])))],
     ['PUT /deck/anchor/:kind/:id', ([kind, id]) => anchor(kind, id, true)],
     ['DELETE /deck/anchor/:kind/:id', ([kind, id]) => anchor(kind, id, false)],
@@ -183,7 +188,7 @@ export function createDemo() {
     const now = anchors.get(key) ?? { anchors: 0, anchored: false };
     if (now.anchored !== on) anchors.set(key, { anchors: now.anchors + (on ? 1 : -1), anchored: on });
     const after = anchors.get(key) ?? now;
-    return ok({ ...after, own: false, week: after.anchors, month: after.anchors });
+    return ok({ ...after, own: false, total: after.anchors, recent: recent(after.anchors) });
   }
 
   /** One API call: `path` is what follows /api, query string included. */

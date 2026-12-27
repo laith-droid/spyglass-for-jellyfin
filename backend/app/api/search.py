@@ -9,7 +9,7 @@ from app.api.auth import get_jellyfin, jellyfin_failed
 from app.api.estimate import get_arrs, get_estimator
 from app.auth import DB, CurrentUser
 from app.config import settings
-from app.discover import Env, Filters, PersonPage, browse, find, person_page
+from app.discover import Env, Filters, PersonPage, ServiceRow, browse, find, person_page, service_rows
 from app.estimate import Estimator
 from app.integrations.arr import ArrError
 from app.integrations.jellyfin import JellyfinClient, JellyfinError
@@ -160,6 +160,23 @@ async def discover_titles(
         return await browse(row, filters, _env(user, conn, jellyfin, arrs, seerr, est))
     except SeerrError:
         raise HTTPException(502, "Browsing is not available right now.") from None
+    except JellyfinError as exc:
+        raise jellyfin_failed(exc) from None
+
+
+@router.get("/discover/services")
+async def discover_services(
+    user: CurrentUser,
+    conn: DB,
+    est: Annotated[Estimator, Depends(get_estimator)],
+    arrs: Annotated[tuple[RadarrClient, SonarrClient], Depends(get_arrs)],
+    jellyfin: Annotated[JellyfinClient, Depends(get_jellyfin)],
+    seerr: SeerrDep,
+) -> list[ServiceRow]:
+    """Browse: one row per streaming service, movies and shows newest first. Rows Seerr cannot answer
+    are left out, so the list may be empty."""
+    try:
+        return await service_rows(_env(user, conn, jellyfin, arrs, seerr, est))
     except JellyfinError as exc:
         raise jellyfin_failed(exc) from None
 

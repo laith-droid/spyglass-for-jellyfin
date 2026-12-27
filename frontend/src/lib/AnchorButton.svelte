@@ -25,7 +25,7 @@
     anchored?: boolean;
     /** On a poster's corner: a small dark disc, so it never takes room from the text under the poster. */
     overlay?: boolean;
-    /** Icon only, for a place that shows its own count (the leaderboard counts one week or month). */
+    /** Icon only, for a place that shows its own count (the leaderboard's row). */
     hideCount?: boolean;
     /** Words before the count, where the button has the room (TV's title page). */
     text?: string;

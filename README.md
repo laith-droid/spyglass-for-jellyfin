@@ -44,8 +44,8 @@ have finished, and the space comes back at once. You only step in when someone a
 
 ## Install
 
-You need **Docker**, **Jellyfin**, **Radarr** and **Sonarr**. Seerr is optional and adds trending titles, filters and
-actor pages.
+You need **Docker**, **Jellyfin**, **Radarr** and **Sonarr**. Seerr is optional and adds trending titles, a row
+for each streaming service, filters and actor pages.
 
 **1. Make a guest folder.** Add a second root folder in both Radarr and Sonarr, for example `/data/guest/movies` and
 `/data/guest/tv`. Then add those folders to Jellyfin as their own libraries.

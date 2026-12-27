@@ -18,8 +18,10 @@ Radarr/Sonarr libraries: Spyglass's own request flow (budget, estimate, guest fo
 import asyncio
 import logging
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -76,6 +78,30 @@ GENRES: dict[str, tuple[int | None, int | None]] = {
 }
 
 Kind = Literal["movie", "tv"]
+
+# The streaming service rows, in page order: (row heading, Seerr `watchProviders` ids, "|" = either).
+# Add or remove a service here; the page and the Popular rows follow.
+SERVICES: tuple[tuple[str, str], ...] = (
+    ("Netflix", "8"),
+    ("Apple TV", "350"),
+    ("Disney+", "337"),
+    ("HBO Max", "1899"),
+    ("Prime Video", "9"),
+    ("Hulu", "15"),
+    ("Peacock", "386"),
+    ("Paramount+", "2303|2616"),
+)
+WATCH_REGION = "US"
+# Titles with fewer ratings than this are near-unknown: left out of the Popular and service rows.
+MIN_VOTES = 25
+# `watchRegion` alone filters nothing, so "popular in the US" means: on one of the services above, there.
+POPULAR_ONLY = {
+    "watchRegion": WATCH_REGION,
+    "watchProviders": "|".join(ids for _, ids in SERVICES),
+    "voteCountGte": MIN_VOTES,
+}
+SERVICE_CACHE_SECONDS = 3600
+SERVICE_TIMEOUT = 20.0  # the service rows load behind the page, so a first, uncached read may take long
 
 
 class Filters(BaseModel):
@@ -189,6 +215,7 @@ class Candidate:
     language: str | None
     rating: float | None
     genre_ids: list[int]
+    date: str = ""  # release or first air date, "YYYY-MM-DD"
 
 
 def poster_images(c: Candidate) -> list[dict[str, Any]]:
@@ -212,6 +239,7 @@ def candidate(item: dict[str, Any], default: Kind | None = None) -> Candidate | 
         tmdb_id=tmdb,
         title=title,
         year=int(date.group(1)) if date else 0,
+        date=date.group(0) if date else "",
         overview=(plain(item.get("overview"), 2000) or "")[:600],
         poster_path=path_of(item.get("posterPath")),
         language=language if isinstance(language, str) and LANGUAGE.match(language) else None,
@@ -483,7 +511,8 @@ async def browse(
                 candidates = [c for item in items if (c := candidate(item))]
             else:
                 kinds: list[Kind] = {"movies": ["movie"], "shows": ["tv"]}.get(row) or f.kinds()  # type: ignore[assignment]
-                lists = await asyncio.gather(*(_discover(k, f, env.seerr, fill) for k in kinds))
+                extra = None if row == "filtered" else POPULAR_ONLY
+                lists = await asyncio.gather(*(_discover(k, f, env.seerr, fill, extra) for k in kinds))
                 for kind, items in zip(kinds, lists, strict=True):
                     candidates += [c for item in items if (c := candidate(item, kind)) and keep(c, f)]
                 candidates = _interleave(candidates)
@@ -509,15 +538,108 @@ async def _more(page: Any) -> list[dict[str, Any]]:
         return []
 
 
-async def _discover(kind: Kind, f: Filters, seerr: SeerrClient, fill: bool = False) -> list[dict[str, Any]]:
+async def _discover(
+    kind: Kind, f: Filters, seerr: SeerrClient, fill: bool = False, extra: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     params = discover_params(kind, f)
     if params is None:
         return []
+    params |= extra or {}
     path = "movies" if kind == "movie" else "tv"
     items = await seerr.discover(path, params)
     if fill:
         items += await _more(seerr.discover(path, {**params, "page": 2}))
     return items
+
+
+# --- the streaming service rows -----------------------------------------------------------------
+
+
+class ServiceRow(BaseModel):
+    name: str
+    hits: list[SearchHit]
+
+
+# Provider ids → (monotonic time read, the row's titles). One short list per service, the same for everyone.
+_service_cache: dict[str, tuple[float, list[Candidate]]] = {}
+
+
+async def _newest(providers: str, seerr: SeerrClient, gate: asyncio.Semaphore) -> list[Candidate]:
+    """One service's movies and shows that are already out, merged newest first. Cached for an hour."""
+    cached = _service_cache.get(providers)
+    if cached is not None and time.monotonic() - cached[0] < SERVICE_CACHE_SECONDS:
+        return cached[1]
+    today = datetime.now(UTC).date().isoformat()
+
+    async def read(kind: Kind) -> list[Candidate]:
+        path, sort, latest = (
+            ("movies", "primary_release_date.desc", "primaryReleaseDateLte")
+            if kind == "movie"
+            else ("tv", "first_air_date.desc", "firstAirDateLte")
+        )
+        params = {
+            "watchProviders": providers,
+            "watchRegion": WATCH_REGION,
+            "sortBy": sort,
+            latest: today,
+            "voteCountGte": MIN_VOTES,
+        }
+        async with gate:
+            items = await seerr.discover(path, params)
+        return [c for item in items if (c := candidate(item, kind)) and "" < c.date <= today]
+
+    movies, shows = await asyncio.gather(read("movie"), read("tv"))
+    found = sorted(movies + shows, key=lambda c: c.date, reverse=True)[:MAX_HITS]
+    _service_cache[providers] = (time.monotonic(), found)
+    return found
+
+
+async def service_rows(env: Env) -> list[ServiceRow]:
+    """A row per streaming service, newest first. A row Seerr cannot answer is left out; a show whose
+    TVDB id cannot be read is left out of its row. The libraries are read once for all rows. A title is in a
+    row once, even when two TMDB shows share its TVDB id."""
+    gate = asyncio.Semaphore(8)
+    # (kind, TMDB id) → what the title's hit is found by.
+    keys: dict[tuple[str, int], tuple[str, int | None]] = {}
+
+    async def key(c: Candidate) -> None:
+        if c.kind == "movie":
+            keys[c.kind, c.tmdb_id] = ("movie", c.tmdb_id)
+            return
+        try:
+            async with gate:
+                tvdb = await resolve_tvdb(env.seerr, c.tmdb_id)
+        except SeerrError:
+            return
+        keys[c.kind, c.tmdb_id] = ("series", tvdb) if tvdb is not None else ("no-tvdb", c.tmdb_id)
+
+    async def read(name: str, providers: str) -> list[Candidate]:
+        try:
+            async with asyncio.timeout(SERVICE_TIMEOUT):
+                found = await _newest(providers, env.seerr, gate)
+                await asyncio.gather(*(key(c) for c in found))
+        except (SeerrError, TimeoutError) as exc:
+            log.warning("No %s row (%s)", name, exc or "too slow")
+            return []
+        return [c for c in found if (c.kind, c.tmdb_id) in keys]
+
+    lists = await asyncio.gather(*(read(name, providers) for name, providers in SERVICES))
+    every = [c for found in lists for c in found]
+    hits: dict[tuple[str, int | None], SearchHit] = {}
+    for hit in await hits_for(every, env, limit=len(every)):
+        if hit.kind == "movie":
+            hits["movie", hit.tmdb_id] = hit
+        elif hit.tvdb_id is not None:
+            hits["series", hit.tvdb_id] = hit
+        else:
+            hits["no-tvdb", hit.tmdb_id] = hit
+    rows = []
+    for (name, _), found in zip(SERVICES, lists, strict=True):
+        in_row = dict.fromkeys(keys[c.kind, c.tmdb_id] for c in found)  # first (newest) occurrence only
+        row = [hits[k] for k in in_row if k in hits]
+        if row:
+            rows.append(ServiceRow(name=name, hits=row))
+    return rows
 
 
 class PersonPage(BaseModel):

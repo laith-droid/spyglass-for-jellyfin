@@ -58,6 +58,29 @@ function networkFirst(request, key) {
     );
 }
 
+// TV sticks are slow to start, so TV mode opens from the cached shell and refreshes it for next time (a
+// release shows one launch later). Phones keep network first.
+function isTvLaunch(url) {
+  return /\bAFT/.test(self.navigator?.userAgent ?? '') || new URL(url).searchParams.get('tv') === '1';
+}
+
+// A cached shell is only good with every file it names still cached: an old one may be gone from the server.
+async function cachedShell() {
+  const hit = await caches.match('/');
+  if (!hit) return null;
+  const files = (await hit.clone().text()).match(/\/assets\/[^"'\s>]+/g) ?? [];
+  const found = await Promise.all(files.map((file) => caches.match(file)));
+  return found.every(Boolean) ? hit : null;
+}
+
+function shellFirst(event) {
+  const fresh = () => networkFirst(event.request, '/');
+  const cached = cachedShell().catch(() => null);
+  // Refresh in the background; offline, the cached shell stays.
+  event.waitUntil(cached.then((hit) => hit && fresh()).catch(() => {}));
+  return cached.then((hit) => hit ?? fresh());
+}
+
 // Web Push: the server sends {title, body, url}. Shown as plain text; the url is a page of this app.
 self.addEventListener('push', (event) => {
   let data = {};
@@ -97,7 +120,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     // Every page is the same single-page shell, cached under '/'.
-    event.respondWith(networkFirst(request, '/'));
+    event.respondWith(isTvLaunch(request.url) ? shellFirst(event) : networkFirst(request, '/'));
     return;
   }
 
@@ -112,6 +135,8 @@ self.addEventListener('fetch', (event) => {
       (hit) =>
         hit ||
         fetch(request).then((res) => {
+          // A file of an older release is gone: forget the shell, so the next load asks the network.
+          if (res.status === 404) caches.open(CACHE).then((c) => c.delete('/')).catch(() => {});
           storeCopy(request, res);
           return res;
         }),

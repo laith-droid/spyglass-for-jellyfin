@@ -1,18 +1,12 @@
-<script module lang="ts">
-  import type { TitleDetails } from '../lib/api';
-  import { createHeroCache } from './tvHero.js';
-
-  // Kept across pages, so going back to a title shows its picture at once.
-  const cache = createHeroCache<TitleDetails>();
-</script>
-
 <script lang="ts">
   // TV mode only: the top of Home, Deck and Quarters shows the title the remote is on (any element with
-  // `data-hero`, see tvHero.js). What the list knows shows at once; the backdrop, rating and summary follow
-  // from the title lookup once focus has rested for a moment. A fixed height, so nothing below ever jumps.
+  // `data-hero`, see tvHero.js). The words follow once focus rests; the rating, summary and backdrop follow
+  // from the title lookup, and the old picture stays until the new one is ready. A fixed height, so nothing
+  // below ever jumps.
   import { prefersReducedMotion } from 'svelte/motion';
   import { fade } from 'svelte/transition';
-  import { getTitle } from '../lib/api';
+  import type { TitleDetails } from '../lib/api';
+  import { decode, titles } from './tvData';
   import { HERO_ROWS, heroRating, heroSlim, parseHero, rowIndexOf } from './tvHero.js';
 
   interface Props {
@@ -21,7 +15,10 @@
   }
   let { fallback }: Props = $props();
 
-  const DWELL = 300;
+  // Focus must rest this long before the hero changes, and this much longer before a title is looked up.
+  const REST = 120;
+  const DWELL = 150;
+  const FADE = 250;
   let focused = $state<string>();
   // Full size while focus is in the first row (or above the rows); a slim band further down.
   let slim = $state(false);
@@ -29,31 +26,38 @@
   // A string, so focus moving within one title changes nothing.
   let key = $derived(hero ? `${hero.kind}:${hero.id}` : '');
   let details = $state<TitleDetails | null>(null);
-  let backdrop = $state<string | null>(null);
+  let picture = $state<string | null>(null);
 
   $effect(() => {
     // Rows scroll to just below the hero, not under it (tv.css).
     const root = document.documentElement;
     root.classList.add('tv-has-hero');
-    const read = (el: Element | null) => {
+    let resting = 0;
+    const read = (el: Element | null, wait = 0) => {
+      clearTimeout(resting);
       const owner = el?.closest<HTMLElement>('[data-hero]');
       // Focus on the rail or any other control: the page is back at the top, so the hero is full size again.
       if (!owner?.dataset.hero) {
         if (el) slim = false;
         return;
       }
-      focused = owner.dataset.hero;
+      // The size follows at once, since the rows scroll by it.
       slim = heroSlim(rowIndexOf(document.querySelectorAll(HERO_ROWS), owner));
+      const show = () => (focused = owner.dataset.hero);
+      if (wait) resting = window.setTimeout(show, wait);
+      else show();
     };
     // A held arrow: the hero waits for the key to be released (tvNav.ts sends `tv-settled`).
     const onFocus = (e: FocusEvent) => {
-      if (!root.classList.contains('tv-fast')) read(e.target as Element);
+      if (root.classList.contains('tv-fast')) clearTimeout(resting);
+      else read(e.target as Element, REST);
     };
     const onSettled = () => read(document.activeElement);
     read(document.activeElement);
     document.addEventListener('focusin', onFocus);
     addEventListener('tv-settled', onSettled);
     return () => {
+      clearTimeout(resting);
       document.removeEventListener('focusin', onFocus);
       removeEventListener('tv-settled', onSettled);
       root.classList.remove('tv-has-hero');
@@ -66,38 +70,51 @@
     return () => document.documentElement.classList.remove('tv-hero-slim');
   });
 
+  /** The titles of the cards either side of the focused one, so the next move has its picture ready. */
+  function loadBeside() {
+    const card = document.activeElement?.closest('.recent-card, .picked-card, .similar-card, .ranked');
+    for (const near of [card?.previousElementSibling, card?.nextElementSibling]) {
+      const hit = parseHero(near?.querySelector<HTMLElement>('[data-hero]')?.dataset.hero);
+      if (hit)
+        titles.load(`${hit.kind}:${hit.id}`).then(
+          (t) => void (t.backdrop && decode(t.backdrop)),
+          () => {},
+        );
+    }
+  }
+
   $effect(() => {
     const wanted = key;
-    const known = cache.get(wanted);
-    details = known ?? null;
-    if (!wanted || known) return;
-    const [kind, id] = wanted.split(':') as ['movie' | 'series', string];
-    const controller = new AbortController();
+    details = titles.peek(wanted) ?? null;
+    if (!wanted) return;
+    let live = true;
     const timer = setTimeout(() => {
-      getTitle(kind, Number(id), controller.signal)
-        .then((t) => {
-          cache.set(wanted, t);
-          if (!controller.signal.aborted) details = t;
-        })
+      titles.load(wanted).then(
+        (t) => live && (details = t),
         // The name and year stay; focusing the title again asks again.
-        .catch(() => {});
+        () => live && !details && (picture = null),
+      );
+      loadBeside();
     }, DWELL);
     return () => {
+      live = false;
       clearTimeout(timer);
-      controller.abort();
     };
   });
 
-  // Shown only once it has loaded, so the crossfade never fades in an empty frame.
+  // The picture on screen changes only once the next one is decoded, so the top never flashes empty.
   $effect(() => {
-    const src = details?.backdrop;
-    backdrop = null;
-    if (!src) return;
-    const image = new Image();
-    image.onload = () => (backdrop = src);
-    image.src = src;
+    if (!key) picture = null;
+    if (!details) return;
+    const src = details.backdrop;
+    if (!src) {
+      picture = null;
+      return;
+    }
+    let live = true;
+    decode(src).then((ok) => live && (picture = ok ? src : null));
     return () => {
-      image.onload = null;
+      live = false;
     };
   });
 
@@ -105,15 +122,20 @@
     [hero?.year || details?.year || '', heroRating(details?.ratings), details?.certification].filter(Boolean),
   );
   let by = $derived(hero?.by ?? details?.added_by);
-  let duration = $derived(prefersReducedMotion.current ? 0 : 220);
+  let duration = $derived(prefersReducedMotion.current ? 0 : FADE);
 </script>
 
 <div class="tv-hero" class:slim>
-  {#key backdrop}
-    {#if backdrop}
-      <img src={backdrop} alt="" transition:fade={{ duration }} />
-    {/if}
-  {/key}
+  <!-- The new picture fades in over the old one, which goes once it is covered. One keyed block, since a
+       local fade does not play when an enclosing block is what changes. -->
+  {#each picture ? [picture] : [] as src (src)}
+    <img
+      {src}
+      alt=""
+      in:fade={{ duration }}
+      out:fade={{ delay: picture ? duration : 0, duration: picture ? 0 : duration }}
+    />
+  {/each}
   {#if hero}
     {#key key}
       <div class="copy">
@@ -155,6 +177,8 @@
     object-fit: cover;
     object-position: center 25%;
   }
+  /* The leaving picture (Svelte marks it inert) lies under the new one, though it comes after it in the page. */
+  img:global([inert]) { z-index: -1; }
   .copy {
     position: absolute;
     z-index: 1;
@@ -182,6 +206,18 @@
   .slim { height: 22vh; }
   .slim .summary, .slim .by { display: none; }
   .slim .name { font-size: 1.6rem; }
+  /* The row scrolling away under the slim band fades out instead of being cut by a hard line. */
+  .tv-hero.slim { overflow: visible; }
+  .slim::before {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 3rem;
+    background: linear-gradient(to bottom, var(--abyss), transparent);
+    pointer-events: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .copy { animation: fade-in var(--state-time) var(--ease); }
   }

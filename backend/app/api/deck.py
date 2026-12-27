@@ -40,8 +40,8 @@ class AnchorOut(BaseModel):
 
 
 class AnchorChangeOut(AnchorOut):
-    week: int  # given this week, as the leaderboard counts them
-    month: int
+    total: int  # all-time, as the leaderboard counts them
+    recent: int  # of those, given in the last 7 days
 
 
 class RankOut(BaseModel):
@@ -50,7 +50,8 @@ class RankOut(BaseModel):
     title: str
     year: int
     poster: str | None
-    anchors: int  # given in the period
+    anchors: int  # all-time
+    recent: int  # of those, given in the last 7 days
     anchored: bool  # you gave yours, whenever
     added_by: str | None  # as on the cards
     play_url: str | None
@@ -77,11 +78,10 @@ async def get_leaderboard(
     conn: DB,
     jellyfin: Annotated[JellyfinClient, Depends(get_jellyfin)],
     seerr: Annotated[SeerrClient, Depends(get_seerr)],
-    period: Literal["week", "month"] = "week",
 ) -> list[RankOut]:
     public_url = settings.jellyfin_public_url or settings.jellyfin_url
     try:
-        return await deck.leaderboard(conn, user, jellyfin, seerr, public_url, period)
+        return await deck.leaderboard(conn, user, jellyfin, seerr, public_url)
     except (JellyfinError, ValueError, TypeError, AttributeError):
         # An error, not an empty board: "no anchors yet" would be wrong.
         raise HTTPException(502, JELLYFIN_DOWN) from None
@@ -108,7 +108,7 @@ def get_anchor(kind: Literal["movie", "series"], ext_id: int, user: CurrentUser,
 
 
 def _changed(conn: DB, user_id: int, key: deck.Key) -> AnchorChangeOut:
-    return AnchorChangeOut(**deck.anchor_state(conn, user_id, key), **deck.period_counts(conn, key))
+    return AnchorChangeOut(**deck.anchor_state(conn, user_id, key), **deck.title_counts(conn, key))
 
 
 @router.put("/deck/anchor/{kind}/{ext_id}")

@@ -61,12 +61,14 @@
   // (not a page load with a session already open). Quarters can show it again.
   let showWelcome = $state(false);
   function signedIn(m: Me) {
+    TV?.tvData.setAccount(m.jellyfin_id);
     me = m;
     showWelcome = !welcomeSeen();
     if (tv) location.hash = '#/spyglass';
   }
 
   function picked(m: Me) {
+    TV?.tvData.setAccount(m.jellyfin_id);
     me = m;
     location.hash = '#/spyglass';
   }
@@ -110,6 +112,7 @@
         return;
       }
     }
+    TV?.tvData.forget();
     if (tv) return switchAccounts();
     me = null;
     location.hash = '';

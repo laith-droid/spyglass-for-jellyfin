@@ -221,3 +221,44 @@ test('a notification never opens another site', () => {
   listeners.notificationclick({ ...clickEvent('https://evil.example/'), waitUntil: () => (waited = true) });
   assert.equal(waited, false);
 });
+
+const shell = () => {
+  const html = '<script src="/assets/index-abc.js"></script><link href="/assets/index-abc.css">';
+  return { from: 'cache', clone: () => ({ text: async () => html }) };
+};
+
+async function navigate(listeners, path) {
+  let answer;
+  let background;
+  listeners.fetch({
+    request: req(path, { mode: 'navigate' }),
+    respondWith: (p) => (answer = p),
+    waitUntil: (p) => (background = p),
+  });
+  const res = await answer;
+  await background;
+  await settle();
+  return res;
+}
+
+test('TV opens from the cached shell and refreshes it; phones still ask the network first', async () => {
+  const stored = [];
+  const tv = load({ match: async (key) => (key === '/' ? shell() : {}), put: async (key) => stored.push(key) });
+  assert.equal((await navigate(tv.listeners, '/?tv=1')).from, 'cache');
+  assert.deepEqual(stored, ['/']);
+
+  const fire = load({ match: async (key) => (key === '/' ? shell() : {}), put: async () => {} });
+  fire.ctx.self.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 9; AFTSS)' };
+  assert.equal((await navigate(fire.listeners, '/')).from, 'cache');
+
+  const phone = load({ put: async () => {} });
+  assert.equal((await navigate(phone.listeners, '/')).from, 'network');
+});
+
+test('TV asks the network when a file of the cached shell is missing', async () => {
+  const { listeners } = load({
+    match: async (key) => (key === '/' ? shell() : key.endsWith('.js') ? {} : undefined),
+    put: async () => {},
+  });
+  assert.equal((await navigate(listeners, '/?tv=1')).from, 'network');
+});

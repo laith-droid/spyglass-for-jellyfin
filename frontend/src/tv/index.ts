@@ -3,6 +3,7 @@
 import './tv.css';
 
 export { startTvNav } from './tvNav';
+export * as tvData from './tvData';
 export { default as TvClose } from './TvClose.svelte';
 export { default as TvHero } from './TvHero.svelte';
 export { default as TvNote } from './TvNote.svelte';
