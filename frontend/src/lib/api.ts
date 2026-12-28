@@ -438,17 +438,19 @@ export function dismissTicket(id: number): Promise<void> {
   return call<void>(`/tickets/${id}/dismiss`, { method: 'POST' });
 }
 
-export type TicketIssue = 'missing_subtitles' | 'dubbed_edition' | 'other';
+export type TicketIssue = 'missing_subtitles' | 'dubbed_edition' | 'wont_play' | 'other';
 /** open / working / needs_owner = still burning; fixed / closed = resolved (closed: could not be fixed). */
 export type TicketStatus = 'open' | 'working' | 'needs_owner' | 'fixed' | 'closed';
 
 /** A help-desk ticket. `note` is the guest's own text: show it as plain text only. */
 export interface Ticket {
   id: number;
-  media_type: 'movie' | 'episode';
+  media_type: 'movie' | 'series' | 'season' | 'episode';
   jellyfin_item_id: string;
   title: string;
+  /** The first of `issues`. */
   issue: TicketIssue;
+  issues: TicketIssue[];
   note: string;
   status: TicketStatus;
   created_at: string;
@@ -468,6 +470,7 @@ export interface LibraryEpisode {
   season: number | null;
   episode: number | null;
   title: string;
+  season_id: string | null;
 }
 
 export function searchLibrary(q: string, signal?: AbortSignal): Promise<LibraryTitle[]> {
@@ -482,12 +485,12 @@ export function getTickets(): Promise<Ticket[]> {
   return call<Ticket[]>('/tickets');
 }
 
-/** Open a ticket for a movie or one episode (`itemId` is its Jellyfin id). */
-export function openTicket(itemId: string, issue: TicketIssue, note: string): Promise<Ticket> {
+/** Open a ticket for a movie, show, season or episode (`itemId` is its Jellyfin id). */
+export function openTicket(itemId: string, issues: TicketIssue[], note: string): Promise<Ticket> {
   return call<Ticket>('/tickets', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ item_id: itemId, issue, note }),
+    body: JSON.stringify({ item_id: itemId, issues, note }),
   });
 }
 

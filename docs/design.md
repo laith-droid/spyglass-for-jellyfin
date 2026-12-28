@@ -226,8 +226,9 @@ not this year). **Unread** entries keep the `--glow` edge and get a small `--glo
 
 The one playful screen. - **While filling in the form:** a small dinghy / lifeboat bobs on a calm sea along the bottom third of the
   screen, behind the form (form on a `--deep` card at 92% opacity so text stays readable). Steps: pick the
-  title (and episode for TV), pick the problem (missing subtitles, wrong language, want a dub, won't play,
-  other), optional note.
+  title; for a show, "Which part?" (Whole show, the default; One season; One episode); tick one or more
+  problems under "What's wrong?" (Missing subtitles, Want a dubbed edition, Won't play, Something else;
+  none ticked at first, and Send stays off with "Tick at least one problem to send."); optional note.
 - **On Submit:** the form card slides down, a flare shoots up from the dinghy with a thin smoke trail, bursts
   into a bright `--coral`/`--brass` point high in the sky, and the caption reads **"Flare sent"** with the plain
   line "We'll look at it. You'll see the answer in your Log." About 1.5 s; reduced motion = a static burst.

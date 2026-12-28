@@ -331,7 +331,7 @@ def test_resolving_a_flare_posts_the_verdict_to_the_users_log(client, db, fake_p
     sign_in(client, db, "jf-guest")
     log = client.get("/api/announcements").json()
     assert [(a["title"], a["body"], a["kind"], a["personal"]) for a in log] == [
-        (title, "Added English.", verdict, True)
+        (title, "Missing subtitles\nAdded English.", verdict, True)
     ]
     # A resolved flare cannot be resolved twice.
     sign_in(client, db, ADMIN_JF)

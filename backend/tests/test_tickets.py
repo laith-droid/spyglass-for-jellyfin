@@ -12,6 +12,7 @@ from app.main import app
 
 SECRET = "helpdesk-test-secret"
 LIBRARY = [
+    {"Id": "dd44", "Name": "Season 1", "Type": "Season", "SeriesName": "The Expanse", "IndexNumber": 1},
     {"Id": "aa11", "Name": "Dune", "Type": "Movie", "ProductionYear": 2021},
     {"Id": "bb22", "Name": "The Expanse", "Type": "Series", "ProductionYear": 2015},
     {
@@ -20,6 +21,7 @@ LIBRARY = [
         "Type": "Episode",
         "SeriesId": "bb22",
         "SeriesName": "The Expanse",
+        "SeasonId": "dd44",
         "ParentIndexNumber": 1,
         "IndexNumber": 1,
     },
@@ -98,14 +100,45 @@ def test_ticket_for_an_episode(client, db):
     assert (r.json()["media_type"], r.json()["title"]) == ("episode", "The Expanse S01E02 · The Big Empty")
 
 
-@pytest.mark.parametrize("item_id", ["zz99", "bb22"])
-def test_ticket_only_for_movies_and_episodes_that_exist(client, db, item_id):
+def test_ticket_only_for_items_the_guest_can_see(client, db):
     sign_in(client, db)
 
-    r = client.post("/api/tickets", json={"item_id": item_id, "issue": "other"})
+    r = client.post("/api/tickets", json={"item_id": "zz99", "issues": ["other"]})
 
-    assert r.status_code in (404, 422)
+    assert r.status_code == 404
     assert db.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("item_id", "media_type", "title"),
+    [
+        ("aa11", "movie", "Dune (2021)"),
+        ("bb22", "series", "The Expanse · All episodes"),
+        ("dd44", "season", "The Expanse · Season 1"),
+        ("cc33", "episode", "The Expanse S01E01 · Dulcinea"),
+    ],
+)
+def test_flare_scope_and_two_problems(client, db, item_id, media_type, title):
+    sign_in(client, db)
+    issues = ["missing_subtitles", "dubbed_edition"]
+
+    r = client.post("/api/tickets", json={"item_id": item_id, "issues": issues})
+
+    assert r.status_code == 201, r.text
+    assert (r.json()["media_type"], r.json()["title"]) == (media_type, title)
+    assert (r.json()["issue"], r.json()["issues"]) == ("missing_subtitles", issues)
+    assert client.get("/api/tickets").json()[0]["issues"] == issues
+
+
+def test_old_single_issue_body_still_works_and_open_keeps_every_field(client, db):
+    sign_in(client, db)
+    assert client.post("/api/tickets", json={"item_id": "aa11", "issue": "wont_play"}).status_code == 201
+
+    [t] = client.get("/api/tickets/open", headers={"X-Helpdesk-Secret": SECRET}).json()
+
+    old = {"id", "media_type", "jellyfin_item_id", "title", "issue", "note", "status"}
+    assert set(t) == old | {"created_at", "updated_at", "issues"}
+    assert (t["issue"], t["issues"]) == ("wont_play", ["wont_play"])
 
 
 def test_item_lookup_is_scoped_to_the_guest(client, db, jellyfin_requests):
@@ -120,6 +153,9 @@ def test_item_lookup_is_scoped_to_the_guest(client, db, jellyfin_requests):
         {},
         {"item_id": "aa11"},
         {"item_id": "aa11", "issue": "delete_movie"},
+        {"item_id": "aa11", "issues": []},
+        {"item_id": "aa11", "issues": ["delete_movie"]},
+        {"item_id": "aa11", "issues": ["other", "other"]},
         {"item_id": "../Users", "issue": "other"},
         {"item_id": "aa11", "issue": "other", "note": "x" * (NOTE_MAX + 1)},
     ],
@@ -217,6 +253,7 @@ def test_library_titles_and_episodes(client, db):
 
     assert titles == [{"id": "bb22", "kind": "series", "title": "The Expanse", "year": 2015}]
     assert [(e["id"], e["season"], e["episode"]) for e in episodes] == [("cc33", 1, 1), ("cc34", 1, 2)]
+    assert [e["season_id"] for e in episodes] == ["dd44", None]
 
 
 def test_item_title_without_numbers():

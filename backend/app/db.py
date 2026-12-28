@@ -288,6 +288,33 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE announcements ADD COLUMN link TEXT;
     """,
+    # Flares on a whole show or season, with more than one problem. SQLite cannot change a CHECK in
+    # place, so the table is rebuilt with every row and id. `issues` is comma-separated; `issue` stays
+    # as the first of them.
+    """
+    CREATE TABLE tickets_new (
+        id              INTEGER PRIMARY KEY,
+        user_id         INTEGER NOT NULL REFERENCES users(id),
+        media_type      TEXT NOT NULL CHECK (media_type IN ('movie', 'series', 'season', 'episode')),
+        jellyfin_item_id TEXT NOT NULL,
+        title           TEXT NOT NULL DEFAULT '',
+        issue           TEXT NOT NULL
+                        CHECK (issue IN ('missing_subtitles', 'dubbed_edition', 'wont_play', 'other')),
+        issues          TEXT NOT NULL,
+        note            TEXT NOT NULL DEFAULT '',
+        status          TEXT NOT NULL DEFAULT 'open',
+        created_at      TEXT NOT NULL,
+        updated_at      TEXT NOT NULL,
+        dismissed_at    TEXT
+    );
+    INSERT INTO tickets_new (id, user_id, media_type, jellyfin_item_id, title, issue, issues, note,
+                             status, created_at, updated_at, dismissed_at)
+        SELECT id, user_id, media_type, jellyfin_item_id, title, issue, issue, note,
+               status, created_at, updated_at, dismissed_at FROM tickets;
+    DROP TABLE tickets;
+    ALTER TABLE tickets_new RENAME TO tickets;
+    CREATE INDEX tickets_user_status ON tickets(user_id, status);
+    """,
 ]
 
 
@@ -986,17 +1013,19 @@ def add_ticket(
     jellyfin_item_id: str,
     title: str,
     issue: str,
+    issues: Iterable[str] = (),
     note: str = "",
 ) -> sqlite3.Row:
-    """Store an open ticket, commit, and return the new row."""
+    """Store an open ticket, commit, and return the new row. `issues` (when given) is every problem,
+    `issue` the first of them."""
     now = utcnow()
     cur = conn.execute(
         """
-        INSERT INTO tickets (user_id, media_type, jellyfin_item_id, title, issue, note, status,
+        INSERT INTO tickets (user_id, media_type, jellyfin_item_id, title, issue, issues, note, status,
                              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
         """,
-        (user_id, media_type, jellyfin_item_id, title, issue, note, now, now),
+        (user_id, media_type, jellyfin_item_id, title, issue, ",".join(issues) or issue, note, now, now),
     )
     conn.commit()
     return conn.execute("SELECT * FROM tickets WHERE id = ?", (cur.lastrowid,)).fetchone()

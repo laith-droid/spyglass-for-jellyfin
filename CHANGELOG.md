@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0 (2026-12-28)
+
+- New: a flare can be about a whole show or one season, not only a movie or a single episode
+- New: one flare can name several problems at once, and there is a new one: "Won't play"
+- Flares sent before the update are kept. `GET /api/tickets/open` keeps its old fields and adds `issues`
+
 ## 1.16.0 (2026-12-27)
 
 First published as 1.1.0 the same day. The number jumped so that public releases carry the same version as the copy

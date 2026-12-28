@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Flare (the help desk): pick a movie (or a show and one episode) from the library, the problem,
-  // and an optional short note, then send up a flare. Open flares burn in the sky above the dinghy
+  // Flare (the help desk): pick a movie or a show (all of it, one season or one episode) from the
+  // library, one or more problems and an optional short note, then send up a flare. Open flares burn in the sky above the dinghy
   // until they are answered; the answer goes to the user's Log. Notes are plain text.
   import {
     getEpisodes,
@@ -12,24 +12,24 @@
     type LibraryTitle,
     type Ticket,
     type TicketIssue,
-      } from '../lib/api';
+  } from '../lib/api';
   import Skeleton from '../lib/Skeleton.svelte';
   import FlareScene from '../lib/FlareScene.svelte';
   import { openFlares } from '../lib/flares';
   import { motionTime } from '../lib/motion';
-  import { isBurning, ticketWords } from '../lib/states';
+  import { isBurning, ISSUES, issueWords, ticketWords } from '../lib/states';
   import { tvMode } from '../lib/tvSeam';
 
   // On TV the search box opens the keyboard on Select only (tv/tvType.js).
   const tv = tvMode();
 
   const NOTE_MAX = 500;
-  const issues: { value: TicketIssue; label: string }[] = [
-    { value: 'missing_subtitles', label: 'Missing subtitles' },
-    { value: 'dubbed_edition', label: 'Want a dubbed edition' },
-    { value: 'other', label: 'Something else' },
+  type Scope = 'series' | 'season' | 'episode';
+  const scopes: { value: Scope; label: string }[] = [
+    { value: 'series', label: 'Whole show' },
+    { value: 'season', label: 'One season' },
+    { value: 'episode', label: 'One episode' },
   ];
-  const issueLabel = Object.fromEntries(issues.map((i) => [i.value, i.label])) as Record<TicketIssue, string>;
 
   let query = $state('');
   let titles = $state<LibraryTitle[] | null>(null);
@@ -38,8 +38,11 @@
 
   let picked = $state<LibraryTitle | null>(null);
   let episodes = $state<LibraryEpisode[] | null>(null);
+  let episodesError = $state('');
+  let scope = $state<Scope>('series');
+  let seasonId = $state('');
   let episodeId = $state('');
-  let issue = $state<TicketIssue>('missing_subtitles');
+  let chosen = $state<TicketIssue[]>([]);
   let note = $state('');
   let sending = $state(false);
   let formError = $state('');
@@ -87,17 +90,19 @@
   });
 
   async function pick(t: LibraryTitle) {
+    unpick();
     picked = t;
     sent = '';
     formError = '';
-    episodes = null;
-    episodeId = '';
     if (t.kind === 'series') {
       try {
-        episodes = await getEpisodes(t.id);
-        episodeId = episodes[0]?.id ?? '';
+        const list = await getEpisodes(t.id);
+        if (picked?.id !== t.id) return; // another title was picked meanwhile
+        episodes = list;
+        episodeId = list[0]?.id ?? '';
+        seasonId = list.find((e) => e.season_id)?.season_id ?? '';
       } catch (e) {
-        formError = (e as Error).message;
+        if (picked?.id === t.id) episodesError = (e as Error).message;
       }
     }
   }
@@ -105,8 +110,17 @@
   function unpick() {
     picked = null;
     episodes = null;
+    episodesError = '';
+    scope = 'series';
+    seasonId = '';
     episodeId = '';
   }
+
+  // The seasons that have episodes in the library (the list is already in season order).
+  const seasonName = (n: number | null) => (n === null ? 'Unknown season' : n === 0 ? 'Specials' : `Season ${n}`);
+  let seasons = $derived([
+    ...new Map((episodes ?? []).flatMap((e) => (e.season_id ? [[e.season_id, seasonName(e.season)] as const] : []))),
+  ]);
 
   const episodeLabel = (e: LibraryEpisode) => {
     const code =
@@ -116,15 +130,23 @@
     return [code, e.title].filter(Boolean).join(' · ');
   };
 
-  let itemId = $derived(picked ? (picked.kind === 'movie' ? picked.id : episodeId) : '');
+  // What the flare is about. A whole show needs no episode list, but a show known to be empty has nothing.
+  let itemId = $derived.by(() => {
+    if (!picked) return '';
+    if (picked.kind === 'movie') return picked.id;
+    if (episodes?.length === 0) return '';
+    return scope === 'series' ? picked.id : scope === 'season' ? seasonId : episodeId;
+  });
 
   async function submit(ev: SubmitEvent) {
     ev.preventDefault();
-    if (!itemId || sending) return;
+    if (!itemId || !chosen.length || sending) return;
     sending = true;
     formError = '';
     try {
-      const t = await openTicket(itemId, issue, note);
+      // Sent in the form's order, whatever order they were ticked in.
+      const issues = ISSUES.map((i) => i.value).filter((v) => chosen.includes(v));
+      const t = await openTicket(itemId, issues, note);
       tickets = [t, ...(tickets ?? [])];
       sent = `Flare sent for ${t.title}.`;
       launching = t.id;
@@ -133,6 +155,7 @@
       setTimeout(() => (sentShown = false), 4500);
       unpick();
       query = '';
+      chosen = [];
       note = '';
     } catch (e) {
       formError = (e as Error).message;
@@ -184,19 +207,42 @@
         <button type="button" class="link" data-tv-back onclick={unpick}>Change</button>
       </div>
       {#if picked.kind === 'series'}
-        {#if episodes === null && !formError}
-          <Skeleton height="2.6rem" />
-        {:else if episodes && episodes.length === 0}
+        {#if episodes?.length === 0}
           <p class="empty">No episodes of this show are in the library.</p>
-        {:else if episodes}
-          <label>
-            Episode
-            <select bind:value={episodeId}>
-              {#each episodes as e (e.id)}
-                <option value={e.id}>{episodeLabel(e)}</option>
-              {/each}
-            </select>
-          </label>
+        {:else}
+          <fieldset>
+            <legend>Which part?</legend>
+            {#each scopes as s (s.value)}
+              <label class="choice"><input type="radio" name="scope" bind:group={scope} value={s.value} /> {s.label}</label>
+            {/each}
+          </fieldset>
+          {#if scope !== 'series'}
+            {#if episodesError}
+              <p class="error" role="alert">{episodesError}</p>
+            {:else if episodes === null}
+              <Skeleton height="2.6rem" />
+            {:else if scope === 'season' && seasons.length === 0}
+              <p class="empty" role="status">We can't list this show's seasons. Pick Whole show or One episode.</p>
+            {:else if scope === 'season'}
+              <label>
+                Season
+                <select bind:value={seasonId}>
+                  {#each seasons as [id, name] (id)}
+                    <option value={id}>{name}</option>
+                  {/each}
+                </select>
+              </label>
+            {:else}
+              <label>
+                Episode
+                <select bind:value={episodeId}>
+                  {#each episodes as e (e.id)}
+                    <option value={e.id}>{episodeLabel(e)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+          {/if}
         {/if}
       {/if}
     {:else}
@@ -226,8 +272,8 @@
 
     <fieldset>
       <legend>What's wrong?</legend>
-      {#each issues as i (i.value)}
-        <label class="radio"><input type="radio" bind:group={issue} value={i.value} /> {i.label}</label>
+      {#each ISSUES as i (i.value)}
+        <label class="choice"><input type="checkbox" bind:group={chosen} value={i.value} /> {i.label}</label>
       {/each}
     </fieldset>
 
@@ -239,7 +285,9 @@
 
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
     {#if sent && !sentShown}<p class="ok" role="status">{sent}</p>{/if}
-    <button type="submit" class="btn primary send" disabled={!itemId || sending}>
+    {#if !chosen.length}<p class="hint" id="flare-hint">Tick at least one problem to send.</p>{/if}
+    <button type="submit" class="btn primary send" disabled={!itemId || !chosen.length || sending}
+      aria-describedby={chosen.length ? undefined : 'flare-hint'}>
       {sending ? 'Sending…' : 'Send up a flare'}
     </button>
   </form>
@@ -259,7 +307,7 @@
         <li class="card-panel" class:burning={isBurning(t)}>
           <strong class="ttitle">{t.title}</strong>
           <span class="tagline {w.tone}">{w.tagline}</span>
-          <span class="caption">{w.caption} · {issueLabel[t.issue] ?? t.issue}</span>
+          <span class="caption">{w.caption} · {issueWords(t)}</span>
           <span class="meta"><time datetime={t.created_at}>{when(t.created_at)}</time></span>
           {#if t.note}<p class="note">{t.note}</p>{/if}
           {#if !isBurning(t)}
@@ -312,9 +360,9 @@
   textarea { resize: vertical; }
   fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
   legend { font-weight: 700; font-size: 0.9rem; padding: 0; margin-bottom: 0.3rem; }
-  .radio { flex-direction: row; min-height: 44px; align-items: center; cursor: pointer; gap: 0.45rem; padding: 0 0.6rem; color: var(--foam); border-radius: 10px; font-weight: 500; }
-  .radio:has(:checked) { color: #98e6ff; background: #12334b; box-shadow: inset 0 0 0 1px #235c7a; }
-  .radio input { margin: 0; accent-color: var(--jelly-blue); width: 16px; height: 16px; }
+  .choice { flex-direction: row; min-height: 44px; align-items: center; cursor: pointer; gap: 0.45rem; padding: 0 0.6rem; color: var(--foam); border-radius: 10px; font-weight: 500; }
+  .choice:has(:checked) { color: #98e6ff; background: #12334b; box-shadow: inset 0 0 0 1px #235c7a; }
+  .choice input { margin: 0; accent-color: var(--jelly-blue); width: 16px; height: 16px; }
   @media (min-width: 640px) {
     fieldset { display: flex; justify-content: space-between; flex-wrap: wrap; }
   }
@@ -322,6 +370,7 @@
     form { gap: .55rem; margin-inline: 0; }
     textarea { height: 4rem; }
   }
+  .hint { margin: 0; font-size: 0.85rem; color: var(--mist); }
   .count { font-size: 0.75rem; color: var(--mist); align-self: flex-end; margin-top: -0.5rem; }
   .picked { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .link { font: inherit; font-weight: 700; color: var(--sea-glass); background: none; border: none; cursor: pointer; }

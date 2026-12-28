@@ -33,7 +33,7 @@
   import Skeleton from '../lib/Skeleton.svelte';
   import StorageBar from '../lib/StorageBar.svelte';
   import { formatGB } from '../lib/storageBar.js';
-  import { isBurning, ticketWords } from '../lib/states';
+  import { isBurning, issueWords, ticketWords } from '../lib/states';
   import { keyChange } from '../lib/keyChange.js';
   import { untrack } from 'svelte';
 
@@ -446,7 +446,7 @@
             {@const w = ticketWords(t.status)}
             <li class="row-plain column">
               <div><strong>{t.title}</strong> <span class="tagline {w.tone}">{w.tagline}</span></div>
-              <div class="sub">{t.issue.replace('_', ' ')} · {when(t.created_at)} · {w.caption}</div>
+              <div class="sub">{issueWords(t)} · {when(t.created_at)} · {w.caption}</div>
               {#if t.note}<blockquote>{t.note}</blockquote>{/if}
               {#if isBurning(t) && verdicts[t.id]}
                 <form class="resolve" onsubmit={(e) => { e.preventDefault(); resolve(u, t); }}>

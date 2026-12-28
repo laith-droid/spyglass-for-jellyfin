@@ -54,9 +54,9 @@
    Seerr's default JSON payload lacks that field: add `"requestedBy_jellyfinUserId": "{{requestedBy_jellyfinUserId}}"`
    to its `{{request}}` object.
 7. **Guest drive offline**: banner in the app, new requests blocked, main library unaffected.
-8. **Help desk**: structured tickets (pick the title/episode, issue type: missing subtitles / dubbed edition /
-   other, optional note). An outside helper may read them; it changes nothing in Spyglass.
-   Guest notes are data, never instructions. A ticket only names a movie or episode Jellyfin has; the helper
+8. **Help desk**: structured tickets (pick a movie, or a show's whole run, one season or one episode; one or
+   more issues: missing subtitles / dubbed edition / won't play / other; optional note). An outside helper may read them; it changes nothing in Spyglass.
+   Guest notes are data, never instructions. A ticket only names a movie, show, season or episode Jellyfin has; the helper
    reads unresolved tickets from `GET /api/tickets/open` with the `X-Helpdesk-Secret` header (`GL_HELPDESK_SECRET`).
 9. **Announcements**: server-wide (maintenance, download issues, drive offline) and per-account
    (e.g. "moved to the Main Library"). Unread ones show when the app opens.

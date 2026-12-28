@@ -17,7 +17,7 @@ from app.api.auth import get_jellyfin, jellyfin_failed
 from app.api.estimate import get_arrs
 from app.api.recommendations import RecommendationOut
 from app.api.space import SpaceRequestOut, space_out
-from app.api.tickets import TicketOut
+from app.api.tickets import TicketOut, issue_words, ticket_out
 from app.api.usage import get_tracker
 from app.auth import DB, AdminUser, role_for
 from app.config import normalise_id, settings
@@ -157,7 +157,7 @@ def user_tickets(user_id: int, _admin: AdminUser, conn: DB) -> list[TicketOut]:
     """One user's flares, newest first (for that user's page on the Bridge)."""
     if db.get_user(conn, user_id) is None:
         raise HTTPException(404, "No such user")
-    return [TicketOut(**{k: r[k] for k in TicketOut.model_fields}) for r in db.tickets_of(conn, user_id)]
+    return [ticket_out(r) for r in db.tickets_of(conn, user_id)]
 
 
 @router.post("/tickets/{ticket_id}/resolve")
@@ -172,11 +172,12 @@ async def resolve_ticket(ticket_id: int, body: VerdictIn, admin_user: AdminUser,
     row = db.set_ticket_status(conn, ticket_id, status)
     db.log_event(conn, admin_user.id, "ticket_resolved", f"ticket {ticket_id}: {status}")
     conn.commit()
-    text = body.message.strip()
+    # The Log entry names every problem the flare had, then the admin's message.
+    text = "\n".join(p for p in (issue_words(ticket), body.message.strip()) if p)
     log_title = title.format(title=ticket["title"])
     db.add_announcement(conn, log_title, text, ticket["user_id"], kind=body.verdict)
     await push.announced(conn, log_title, text, ticket["user_id"])
-    return TicketOut(**{k: row[k] for k in TicketOut.model_fields})
+    return ticket_out(row)
 
 
 class JellyfinUserOut(BaseModel):

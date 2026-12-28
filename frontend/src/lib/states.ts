@@ -1,7 +1,7 @@
 // Words for every state the app shows: a small nautical tagline over a plain caption.
 // The caption is the main text and must make sense alone (screen readers, notifications, toasts).
 // See docs/design.md section 2.
-import type { Announcement, HitState, RequestStatus, Ticket, TicketStatus } from './api';
+import type { Announcement, HitState, RequestStatus, Ticket, TicketIssue, TicketStatus } from './api';
 
 export interface StateWords {
   /** CSS class for the tagline colour (see .tagline.* in app.css). */
@@ -39,6 +39,17 @@ export function hitWords(state: HitState): StateWords | null {
   if (state === 'added') return { tone: 'charted', tagline: 'Charted', caption: 'Requested, on its way' };
   return null;
 }
+
+/** What can be wrong with a title, in the order the Flare form lists them. */
+export const ISSUES: { value: TicketIssue; label: string }[] = [
+  { value: 'missing_subtitles', label: 'Missing subtitles' },
+  { value: 'dubbed_edition', label: 'Want a dubbed edition' },
+  { value: 'wont_play', label: "Won't play" },
+  { value: 'other', label: 'Something else' },
+];
+/** Every problem a flare names, in plain words. */
+export const issueWords = (t: Pick<Ticket, 'issues'>) =>
+  t.issues.map((v) => ISSUES.find((i) => i.value === v)?.label ?? v).join(' · ');
 
 export const BURNING: TicketStatus[] = ['open', 'working', 'needs_owner'];
 export const isBurning = (t: Pick<Ticket, 'status'>) => BURNING.includes(t.status);

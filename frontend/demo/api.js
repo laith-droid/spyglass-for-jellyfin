@@ -26,7 +26,7 @@ export function createDemo() {
     { id: 1, title: 'Short maintenance on Sunday', body: 'The server restarts at 09:00 and is back within ten minutes.', personal: false, kind: '', link: null, read: true, created_at: ago(70) },
   ];
   const tickets = [
-    { id: 4, media_type: 'movie', jellyfin_item_id: 'demo-103', title: 'Low Tide at Midnight', issue: 'missing_subtitles', note: 'No English subtitles in the second half.', status: 'working', created_at: ago(5), updated_at: ago(1) },
+    { id: 4, media_type: 'movie', jellyfin_item_id: 'demo-103', title: 'Low Tide at Midnight', issue: 'missing_subtitles', issues: ['missing_subtitles', 'wont_play'], note: 'No English subtitles in the second half.', status: 'working', created_at: ago(5), updated_at: ago(1) },
   ];
   let spaceAsk = null;
   let showName = true;
@@ -143,12 +143,16 @@ export function createDemo() {
     ['GET /announcements', () => ok(log)],
     ['POST /announcements', (_p, _q, b) => (log.unshift({ id: ++next, title: b.title, body: b.body, personal: false, kind: '', link: null, read: false, created_at: ago(0) }), ok({ id: next }))],
     ['GET /tickets/titles', (_p, q) => ok(titles.filter((t) => t.state === 'play' && t.title.toLowerCase().includes((q.get('q') ?? '').toLowerCase())).map((t) => ({ id: `demo-${t.id}`, kind: t.kind, title: t.title, year: t.year })))],
-    ['GET /tickets/episodes', () => ok([1, 2, 3].map((n) => ({ id: `demo-e${n}`, season: 1, episode: n, title: `Chapter ${n}` })))],
+    ['GET /tickets/episodes', () => ok([1, 2, 3].map((n) => ({ id: `demo-e${n}`, season: n < 3 ? 1 : 2, season_id: n < 3 ? 'demo-s1' : 'demo-s2', episode: n, title: `Chapter ${n}` })))],
     ['POST /tickets/:id/dismiss', ([id]) => (tickets.splice(tickets.findIndex((t) => t.id === Number(id)), 1), done)],
     ['GET /tickets', () => ok(tickets)],
     ['POST /tickets', (_p, _q, b) => {
-      const t = byId(Number(String(b.item_id ?? b.jellyfin_item_id).replace('demo-', '')));
-      tickets.unshift({ id: ++next, media_type: t ? 'movie' : 'episode', jellyfin_item_id: 'demo', title: t?.title ?? 'Harbour Nine', issue: b.issue, note: b.note ?? '', status: 'open', created_at: ago(0), updated_at: ago(0) });
+      const item = String(b.item_id);
+      const t = byId(Number(item.replace('demo-', '')));
+      const kind = t ? t.kind : item.startsWith('demo-s') ? 'season' : 'episode';
+      const title = t ? t.title + (kind === 'series' ? ' · All episodes' : '') : `Northbound · ${kind === 'season' ? 'Season' : 'Episode'} ${item.at(-1)}`;
+      const issues = b.issues ?? [b.issue];
+      tickets.unshift({ id: ++next, media_type: kind, jellyfin_item_id: 'demo', title, issue: issues[0], issues, note: b.note ?? '', status: 'open', created_at: ago(0), updated_at: ago(0) });
       return ok(tickets[0]);
     }],
     ['GET /deck/leaderboard', () => ok(titles.filter((t) => t.state === 'play').map((t) => ({ ...card(t), recent: recent(card(t).anchors) })).sort((a, b) => b.anchors - a.anchors))],

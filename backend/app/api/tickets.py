@@ -1,4 +1,5 @@
-"""Help-desk tickets. A guest picks a movie or an episode from the library, the issue, and an optional note.
+"""Help-desk tickets. A guest picks a movie, show, season or episode from the library, one or more problems,
+and an optional note.
 
 The item must exist in Jellyfin (as the guest sees it); its title comes from Jellyfin, not from the
 guest. The note is guest text: stored and returned as plain data, never rendered as HTML and never
@@ -11,7 +12,7 @@ import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import db
 from app.api.auth import get_jellyfin, jellyfin_failed
@@ -32,18 +33,48 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 Jellyfin = Annotated[JellyfinClient, Depends(get_jellyfin)]
 
 
+Issue = Literal["missing_subtitles", "dubbed_edition", "wont_play", "other"]
+# The words shown to people (the same ones as ISSUES in frontend/src/lib/states.ts).
+ISSUE_WORDS = {
+    "missing_subtitles": "Missing subtitles",
+    "dubbed_edition": "Want a dubbed edition",
+    "wont_play": "Won't play",
+    "other": "Something else",
+}
+# Jellyfin item type -> ticket media_type.
+MEDIA_TYPES = {"Movie": "movie", "Series": "series", "Season": "season", "Episode": "episode"}
+
+
 class TicketIn(BaseModel):
     item_id: str = Field(pattern=ITEM_ID)
-    issue: Literal["missing_subtitles", "dubbed_edition", "other"]
+    issues: list[Issue] | None = Field(default=None, min_length=1, max_length=4)
+    # The old single form, still sent by a page or TV left open during an update.
+    issue: Issue | None = None
     note: str = Field(default="", max_length=NOTE_MAX)
+
+    @field_validator("issues")
+    @classmethod
+    def no_duplicates(cls, value: list[str] | None) -> list[str] | None:
+        if value and len(set(value)) != len(value):
+            raise ValueError("The same problem is listed twice")
+        return value
+
+    @model_validator(mode="after")
+    def at_least_one(self) -> "TicketIn":
+        if self.issues is None:
+            if self.issue is None:
+                raise ValueError("Say what is wrong")
+            self.issues = [self.issue]
+        return self
 
 
 class TicketOut(BaseModel):
     id: int
-    media_type: str  # "movie" or "episode"
+    media_type: str  # "movie", "series", "season" or "episode"
     jellyfin_item_id: str
     title: str
-    issue: str
+    issue: str  # the first of `issues`
+    issues: list[str]
     note: str  # plain text
     status: str  # "open", "working", "needs_owner", "fixed" or "closed" (could not be fixed)
     created_at: str
@@ -62,10 +93,18 @@ class LibraryEpisode(BaseModel):
     season: int | None
     episode: int | None
     title: str
+    season_id: str | None = None
 
 
-def _out(row: sqlite3.Row) -> TicketOut:
-    return TicketOut(**{k: row[k] for k in TicketOut.model_fields})
+def ticket_out(row: sqlite3.Row) -> TicketOut:
+    values = {k: row[k] for k in TicketOut.model_fields}
+    values["issues"] = row["issues"].split(",")
+    return TicketOut(**values)
+
+
+def issue_words(row: sqlite3.Row) -> str:
+    """Every problem of a ticket in plain words, e.g. "Missing subtitles · Won't play"."""
+    return " · ".join(ISSUE_WORDS.get(i, i) for i in row["issues"].split(","))
 
 
 def clean_note(note: str) -> str:
@@ -73,8 +112,16 @@ def clean_note(note: str) -> str:
 
 
 def item_title(item: dict) -> str:
-    """A readable title for a Jellyfin movie or episode, e.g. "Dune (2021)" or "Show S01E02 · Pilot"."""
+    """A readable title for a Jellyfin item: "Dune (2021)", "Show · All episodes", "Show · Season 1"
+    or "Show S01E02 · Pilot"."""
     name = str(item.get("Name") or "").strip()
+    if item.get("Type") == "Series":
+        return f"{name} · All episodes" if name else name
+    if item.get("Type") == "Season":
+        number = item.get("IndexNumber")
+        # Season 0 (specials) and unnumbered seasons keep Jellyfin's own name.
+        season = f"Season {number}" if isinstance(number, int) and number > 0 else name
+        return " · ".join(p for p in (str(item.get("SeriesName") or "").strip(), season) if p)
     if item.get("Type") == "Episode":
         season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
         code = f"S{season:02d}E{episode:02d}" if isinstance(season, int) and isinstance(episode, int) else ""
@@ -125,6 +172,7 @@ async def library_episodes(
             season=i.get("ParentIndexNumber"),
             episode=i.get("IndexNumber"),
             title=i.get("Name") or "",
+            season_id=i.get("SeasonId"),
         )
         for i in items
         if i.get("Id") and i.get("Type", "Episode") == "Episode"
@@ -142,25 +190,26 @@ async def open_ticket(body: TicketIn, user: CurrentUser, conn: DB, jellyfin: Jel
         raise jellyfin_failed(exc) from None
     if item is None:
         raise HTTPException(404, "That title is not in the library")
-    media_type = {"Movie": "movie", "Episode": "episode"}.get(item.get("Type"))
+    media_type = MEDIA_TYPES.get(item.get("Type"))
     if media_type is None:
-        raise HTTPException(422, "Pick a movie or a single episode")
+        raise HTTPException(422, "Pick a movie, a show, a season or an episode")
     row = db.add_ticket(
         conn,
         user_id=user.id,
         media_type=media_type,
         jellyfin_item_id=item["Id"],
         title=item_title(item),
-        issue=body.issue,
+        issue=body.issues[0],
+        issues=body.issues,
         note=clean_note(body.note),
     )
-    return _out(row)
+    return ticket_out(row)
 
 
 @router.get("/tickets")
 def my_tickets(user: CurrentUser, conn: DB) -> list[TicketOut]:
     """Only the signed-in user's own tickets, newest first."""
-    return [_out(r) for r in db.tickets_of(conn, user.id, dismissed=False)]
+    return [ticket_out(r) for r in db.tickets_of(conn, user.id, dismissed=False)]
 
 
 @router.post("/tickets/{ticket_id}/dismiss", status_code=204)
@@ -187,4 +236,4 @@ def helpdesk(x_helpdesk_secret: Annotated[str | None, Header()] = None) -> None:
 @router.get("/tickets/open", dependencies=[Depends(helpdesk)])
 def open_tickets(conn: DB) -> list[TicketOut]:
     """Every "open" or "working" ticket, oldest first, for the helper. The note is quoted guest data."""
-    return [_out(r) for r in db.unresolved_tickets(conn)]
+    return [ticket_out(r) for r in db.unresolved_tickets(conn)]

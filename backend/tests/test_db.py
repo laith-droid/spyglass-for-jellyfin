@@ -95,3 +95,27 @@ def test_one_owner_per_movie_and_per_season(db):
 
 def test_utcnow_is_utc_iso():
     assert datetime.fromisoformat(utcnow()).utcoffset().total_seconds() == 0
+
+
+def test_flare_rebuild_keeps_old_flares(tmp_path, monkeypatch):
+    rebuild = next(i for i, sql in enumerate(MIGRATIONS) if "tickets_new" in sql)
+    conn = connect(tmp_path / "old.db")
+    monkeypatch.setattr("app.db.MIGRATIONS", MIGRATIONS[:rebuild])
+    migrate(conn)
+    user = add_user(conn, "a")
+    conn.execute(
+        "INSERT INTO tickets (id, user_id, media_type, jellyfin_item_id, title, issue, note, status,"
+        " created_at, updated_at, dismissed_at) VALUES"
+        " (7, ?, 'episode', 'aa11', 'Show S01E01', 'dubbed_edition', 'n', 'fixed', 'c', 'u', 'd')",
+        (user,),
+    )
+    conn.commit()
+    before = dict(conn.execute("SELECT * FROM tickets").fetchone())
+    monkeypatch.undo()
+
+    migrate(conn)
+
+    assert dict(conn.execute("SELECT * FROM tickets").fetchone()) == before | {"issues": "dubbed_edition"}
+    index = conn.execute("SELECT tbl_name FROM sqlite_master WHERE name = 'tickets_user_status'").fetchone()
+    assert index[0] == "tickets"
+    conn.close()
