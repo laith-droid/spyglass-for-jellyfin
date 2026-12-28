@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from app.api import setup
 from app.config import Settings, settings
 from app.main import app
 
+EXAMPLE_ENV = Path(__file__).resolve().parents[2] / ".env.example"
 FOLDERS = [{"id": 1, "path": "/media/movies"}, {"id": 2, "path": "/media/guest/movies"}]
 PROFILES = [{"id": 4, "name": "HD-1080p"}, {"id": 7, "name": "Ultra-HD"}]
 CHOICE = {
@@ -165,6 +167,15 @@ def test_the_whole_setup(client, servers, started):
     assert stat.S_IMODE(setup_store.path().stat().st_mode) == 0o600
 
 
+def test_finish_says_when_a_guest_folder_is_not_accessible(client, monkeypatch):
+    settings.__dict__["guest_drive_path"] = None
+    connect(client)
+    monkeypatch.setitem(FOLDERS[1], "accessible", False)
+    r = client.post("/api/setup/finish", json=FINISH)
+    assert r.status_code == 200, r.text
+    assert r.json()["guest_drive_online"] is False
+
+
 def test_saved_settings_survive_a_restart(client):
     connect(client)
     client.post("/api/setup/finish", json=FINISH)
@@ -311,9 +322,16 @@ def test_a_forced_secure_cookie_refuses_plain_http(client, servers, started, mon
     assert servers.keys == {"old-key": "Other app"}
 
 
+def test_the_example_env_file_has_no_comment_after_a_value():
+    # Not every env file reader drops a comment after a value, above all after an empty one.
+    lines = EXAMPLE_ENV.read_text(encoding="utf-8").splitlines()
+    keys = [line for line in lines if re.match(r"\s*(#\s*)?(export\s+)?GL_\w+\s*=", line)]
+    assert keys, "the file was read"
+    assert [line for line in keys if "#" in line.split("=", 1)[1]] == []
+
+
 def test_the_example_env_file_leaves_cookie_and_time_zone_to_the_wizard(fresh):
-    example = Path(__file__).resolve().parents[2] / ".env.example"
-    loaded = Settings(_env_file=example)
+    loaded = Settings(_env_file=EXAMPLE_ENV)
     assert "jellyfin_url" in loaded.model_fields_set, "the file was read"
     assert not {"cookie_secure", "timezone"} & loaded.model_fields_set
 

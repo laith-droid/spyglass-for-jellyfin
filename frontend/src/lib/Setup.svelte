@@ -114,6 +114,7 @@
     {#if step === 0}
       <p class="lead">This takes about five minutes. First, prove this is your server: enter the setup code from Spyglass's log.</p>
       <pre><code>docker logs spyglass</code></pre>
+      <p class="note">No command line? Your server's app page shows the same log.</p>
       <form onsubmit={submitCode}>
         <label>Setup code
           <input class="code" value={code} oninput={(e) => (code = e.currentTarget.value = tidyCode(e.currentTarget.value))}
@@ -178,7 +179,7 @@
     {:else}
       <p class="lead">Spyglass is set up. Sign in with your Jellyfin account, then open the Bridge to add guests. Everyone starts with no space, you too, so set each person's there.</p>
       {#if result && !result.guest_drive_online}
-        <p class="note warn">Spyglass can't see the guest folder yet, so requests are paused. Check the /guest line in your compose file, then restart.</p>
+        <p class="note warn">Radarr or Sonarr can't open its guest folder, so requests are paused. Check that folder there; Spyglass notices by itself when it is back.</p>
       {/if}
       <button class="btn primary wide" onclick={ondone}>Go to sign-in</button>
     {/if}

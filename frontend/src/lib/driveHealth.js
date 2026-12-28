@@ -16,7 +16,7 @@ export function requestBlockedReason(/** @type {boolean | null} */ online) {
 }
 
 async function fetchHealth() {
-  const res = await fetch('/api/health', { credentials: 'same-origin' });
+  const res = await fetch('/api/health?live=true', { credentials: 'same-origin' });
   if (!res.ok) throw new Error(`health ${res.status}`);
   return res.json();
 }

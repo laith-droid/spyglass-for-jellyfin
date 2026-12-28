@@ -27,7 +27,7 @@ def start() -> None:
     # Put new Jellyfin accounts on the Bridge with 0 GB (off unless GL_AUTO_ADD_USERS is set).
     if new_users.enabled():
         _tasks.append(asyncio.create_task(new_users.run_periodic()))
-    # Announce the guest drive going offline / coming back (a local mount check, once a minute).
+    # Announce the guest storage going offline / coming back (asks the arrs at most every 15 minutes).
     _tasks.append(asyncio.create_task(news.watch_drive()))
     # Downloaded titles still waiting for Jellyfin to list them (kept in the database across restarts).
     arrival.watcher.poke()

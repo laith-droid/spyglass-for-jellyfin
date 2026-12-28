@@ -2,7 +2,7 @@
 
 A movie request is approved automatically when estimate + used ≤ budget, where used is the bytes
 on disk (usage snapshot) plus the estimates of the guest's requests still on their way (ledger
-state "added"). It is refused, with nothing added, when the guest drive is offline, when the
+state "added"). It is refused, with nothing added, when the guest storage is offline, when the
 title is already in Radarr or owned, or when it would go over budget. Every attempt, approved or
 refused, leaves one ledger row: who, what, estimate and result.
 
@@ -25,10 +25,10 @@ import logging
 import posixpath
 import sqlite3
 from dataclasses import dataclass
-from pathlib import Path
 
 from app import db
 from app.estimate import Estimator, episodes_guessed, episodes_in
+from app.guest_storage import mount_missing, root_accessible
 from app.integrations.arr import ArrClient, ArrError
 from app.integrations.radarr import RadarrClient
 from app.integrations.sonarr import Series, SonarrClient
@@ -47,7 +47,6 @@ def guest_tag_label(user_id: int) -> str:
 
 @dataclass(frozen=True)
 class RequestConfig:
-    guest_drive: Path
     root_folder: str
     quality_profile_id: int
 
@@ -121,8 +120,8 @@ async def _request_movie(conn, user_id, tmdb_id, cfg, radarr, sonarr, estimator,
         conn.commit()
         raise Refused(Outcome(rid, state, title, estimate, reason), status_code)
 
-    # Cheapest checks first: no Radarr call while the drive is offline.
-    if not cfg.guest_drive.is_dir():
+    # First of all: Radarr must be able to write to the guest folder. Asked fresh for every request.
+    if mount_missing() or await root_accessible(radarr, cfg.root_folder) is False:
         refuse("refused_offline", "Guest storage is offline right now, so new requests are paused.", 503)
 
     owner = db.movie_owner(conn, tmdb_id)
@@ -247,8 +246,8 @@ async def _request_season(
         conn.commit()
         raise Refused(Outcome(rid, state, title, estimate, reason), status_code)
 
-    # Cheapest checks first: no Sonarr call while the drive is offline.
-    if not cfg.guest_drive.is_dir():
+    # First of all: Sonarr must be able to write to the guest folder. Asked fresh for every request.
+    if mount_missing() or await root_accessible(sonarr, cfg.root_folder) is False:
         refuse("refused_offline", "Guest storage is offline right now, so new requests are paused.", 503)
 
     owner = db.season_owner(conn, tvdb_id, season_number)

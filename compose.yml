@@ -9,7 +9,6 @@ services:
       - "8000:8000"
     volumes:
       - spyglass-data:/data
-      - /path/to/guest:/guest:ro   # your guest folder; read-only, Spyglass only checks that the drive is there
 
 volumes:
   spyglass-data:

@@ -59,6 +59,7 @@ def radarr(fake_arr: FakeArr):
     fake.on_call("POST", "/tag", create_tag)
     fake.on_call("POST", "/movie", add)
     fake.on("GET", "/series", [])
+    fake.on("GET", "/rootfolder", [{"id": 1, "path": ROOT, "accessible": True}])
     fake.tags = tags
     return fake
 
@@ -200,6 +201,34 @@ def test_drive_offline_is_refused_without_calling_radarr(client, db, radarr, usa
     assert radarr.requests == []
     [row] = ledger(db)
     assert (row["user_id"], row["tmdb_id"], row["state"]) == (uid, NEW_TMDB, "refused_offline")
+
+
+def test_guest_folder_radarr_cannot_open_is_refused(client, db, radarr, usage, monkeypatch):
+    uid = sign_in(client, db)
+    set_usage(usage, uid, movies=0)
+    monkeypatch.setattr(settings, "guest_drive_path", None)  # no mount of our own
+    radarr.on("GET", "/rootfolder", [{"id": 1, "path": ROOT, "accessible": False}])
+
+    r = client.post("/api/requests/movie", json={"tmdb_id": NEW_TMDB})
+
+    assert r.status_code == 503 and "offline" in r.json()["detail"]
+    assert adds(radarr) == []
+    assert ledger(db)[0]["state"] == "refused_offline"
+
+    # Back again: the very next request works.
+    radarr.on("GET", "/rootfolder", [{"id": 1, "path": ROOT, "accessible": True}])
+    assert client.post("/api/requests/movie", json={"tmdb_id": NEW_TMDB}).status_code == 200
+
+
+def test_another_folder_being_away_does_not_matter(client, db, radarr, usage):
+    uid = sign_in(client, db)
+    set_usage(usage, uid, movies=0)
+    radarr.on(
+        "GET",
+        "/rootfolder",
+        [{"id": 1, "path": "/movies", "accessible": False}, {"id": 2, "path": ROOT, "accessible": True}],
+    )
+    assert client.post("/api/requests/movie", json={"tmdb_id": NEW_TMDB}).status_code == 200
 
 
 def test_title_already_in_radarr_is_refused(client, db, radarr, usage):

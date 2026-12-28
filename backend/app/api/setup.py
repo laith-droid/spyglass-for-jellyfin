@@ -25,6 +25,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app import background, setup_store
 from app.config import settings
+from app.guest_storage import storage
 from app.integrations.arr import ArrClient, ArrError
 from app.integrations.jellyfin import JellyfinAuthError, JellyfinClient, JellyfinError
 from app.integrations.radarr import RadarrClient
@@ -351,8 +352,8 @@ async def finish(body: FinishBody) -> Finished:
         setup_store.apply(values)
         await _end_jellyfin_session()
         wizard.__init__()
+        online = await storage.refresh(0, transport=transport)
         background.start()
         log.info("setup finished")
-        return Finished(
-            guest_drive_online=settings.guest_drive_path.is_dir(), notifications=settings.push_enabled()
-        )
+        # Not known is not offline: only warn about a folder that is really missing.
+        return Finished(guest_drive_online=online is not False, notifications=settings.push_enabled())

@@ -126,7 +126,6 @@ async def post_movie_request(
     if not settings.radarr_guest_root_folder or settings.radarr_quality_profile_id <= 0:
         raise HTTPException(503, "Requests are not set up yet")
     cfg = RequestConfig(
-        guest_drive=settings.guest_drive_path,
         root_folder=settings.radarr_guest_root_folder,
         quality_profile_id=settings.radarr_quality_profile_id,
     )
@@ -166,7 +165,6 @@ async def post_season_request(
     if not settings.sonarr_guest_root_folder or settings.sonarr_quality_profile_id <= 0:
         raise HTTPException(503, "Requests are not set up yet")
     cfg = RequestConfig(
-        guest_drive=settings.guest_drive_path,
         root_folder=settings.sonarr_guest_root_folder,
         quality_profile_id=settings.sonarr_quality_profile_id,
     )

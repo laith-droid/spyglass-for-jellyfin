@@ -145,6 +145,7 @@ def sonarr(fake_arr: FakeArr):
     fake.on_call("GET", "/tag", lambda _r: httpx.Response(200, json=tags))
     fake.on_call("POST", "/tag", create_tag)
     fake.on("GET", "/movie", [])
+    fake.on("GET", "/rootfolder", [{"id": 1, "path": ROOT + "/", "accessible": True}])
     fake.tags = tags
     return fake
 
@@ -552,3 +553,15 @@ def test_is_under_normalises_dot_dot():
     assert not is_under("/guest/tv/../../tv/Show", "/guest/tv")
     assert is_under("/guest/tv/./Show", "/guest/tv/")
     assert is_under("/guest/tv/x/../Show", "/guest/tv")
+
+
+def test_guest_folder_sonarr_cannot_open_is_refused(client, db, sonarr, usage, monkeypatch):
+    sign_in(client, db, usage)
+    monkeypatch.setattr(settings, "guest_drive_path", None)
+    sonarr.on("GET", "/rootfolder", [{"id": 1, "path": ROOT, "accessible": False}])
+
+    r = client.post("/api/requests/season", json={"tvdb_id": NEW_TVDB, "season_number": 1})
+
+    assert r.status_code == 503 and "offline" in r.json()["detail"]
+    assert all(req.method == "GET" for req in sonarr.requests)
+    assert db.execute("SELECT state FROM requests").fetchone()["state"] == "refused_offline"

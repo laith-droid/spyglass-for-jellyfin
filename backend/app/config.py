@@ -1,13 +1,30 @@
 """Machine-specific settings come from the environment (see .env.example). No real values here."""
 
+import logging
 from pathlib import Path
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GL_", env_file=".env", extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _a_comment_is_not_a_value(cls, data: Any) -> Any:
+        """Docker reads `GL_X=   # note` as the value "# note". An older .env.example had such lines, so
+        a copy of it set secrets to text anyone can read. Leave those settings unset instead."""
+        if not isinstance(data, dict):
+            return data
+        comments = {k for k, v in data.items() if isinstance(v, str) and v.lstrip().startswith("# ")}
+        if comments:
+            names = ", ".join(sorted(f"GL_{k.upper()}" for k in comments))
+            log.warning("ignoring settings whose value is only a comment: %s", names)
+        return {k: v for k, v in data.items() if k not in comments}
 
     # Where the compiled Svelte app lives (copied in by the Dockerfile).
     static_dir: Path = Path(__file__).resolve().parent.parent / "static"
@@ -51,8 +68,15 @@ class Settings(BaseSettings):
     # under this folder. Empty: the torrent is removed and its files are always kept.
     qbittorrent_guest_downloads_path: str = ""
 
-    # Mount point of the guest drive, used only to report "guest storage offline".
-    guest_drive_path: Path = Path("/guest")
+    # Optional extra check: a folder that must exist, or guest storage counts as offline. Radarr and
+    # Sonarr are asked about their guest root folders either way (see app.guest_storage).
+    guest_drive_path: Path | None = None
+
+    @field_validator("guest_drive_path", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        """An empty variable would mean the current folder, which is always there."""
+        return None if isinstance(value, str) and not value.strip() else value
 
     # Signs the session cookie. Sign-in is refused while it is empty.
     session_secret: str = ""

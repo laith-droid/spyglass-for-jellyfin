@@ -50,7 +50,7 @@ for each streaming service, filters and actor pages.
 **1. Make a guest folder.** Add a second root folder in both Radarr and Sonarr, for example `/data/guest/movies` and
 `/data/guest/tv`. Then add those folders to Jellyfin as their own libraries.
 
-**2. Start Spyglass.** Save this as `compose.yml`, set the path to your guest folder, and run `docker compose up -d`.
+**2. Start Spyglass.** Save this as `compose.yml` and run `docker compose up -d`.
 
 ```yaml
 services:
@@ -62,7 +62,6 @@ services:
       - "8000:8000"
     volumes:
       - spyglass-data:/data
-      - /path/to/guest:/guest:ro   # read-only: Spyglass only checks that the drive is there
 
 volumes:
   spyglass-data:

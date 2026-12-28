@@ -28,6 +28,16 @@ def fresh_jellyfin_library_cache():
 
 
 @pytest.fixture(autouse=True)
+def fresh_guest_storage():
+    """The last known guest storage state is kept per process; no test sees another test's."""
+    from app.guest_storage import storage
+
+    storage.__init__()
+    yield
+    storage.__init__()
+
+
+@pytest.fixture(autouse=True)
 def arrival_pokes(monkeypatch):
     """No test starts the real Jellyfin listing worker; each start is counted instead."""
     from app import arrival

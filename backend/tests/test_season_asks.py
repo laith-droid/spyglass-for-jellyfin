@@ -98,6 +98,7 @@ def sonarr(fake_arr: FakeArr):
     fake.on_call("GET", "/episodefile", lambda _r: httpx.Response(200, json=[]))
     fake.on("GET", "/movie", [])
     fake.on("GET", "/tag", [])
+    fake.on("GET", "/rootfolder", [{"id": 1, "path": ROOT, "accessible": True}])
     return fake
 
 

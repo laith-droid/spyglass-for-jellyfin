@@ -13,8 +13,10 @@ and neither may sit inside the other:
 | Sonarr | `/data/media/tv` | `/data/guest/tv` |
 
 Add the two guest folders to Jellyfin as their own libraries. **Jellyfin must see them under the same paths** as
-Radarr and Sonarr do, because that is how Spyglass finds the libraries to turn on for each guest. In `compose.yml`, mount the folder that holds them at
-`/guest`. If that mount disappears, Spyglass pauses new requests until it is back.
+Radarr and Sonarr do, because that is how Spyglass finds the libraries to turn on for each guest.
+
+Spyglass needs no access to the folders itself. It asks Radarr and Sonarr whether the guest folders are accessible, and
+pauses new requests while one is not.
 
 ## HTTPS
 
@@ -94,6 +96,6 @@ notes, is in [`.env.example`](../.env.example). A few are only available there:
 | You see | Try |
 |---|---|
 | "No Radarr answered at that address" | Don't use `localhost`. See [Addresses](#addresses). |
-| "Harbour is fogged in", requests paused | The `/guest` mount is missing. Check its path in `compose.yml`. |
+| "Harbour is fogged in", requests paused | Radarr or Sonarr can't open its guest folder. Check it there under Settings, Media Management. If you set `GL_GUEST_DRIVE_PATH`, that folder must exist in the Spyglass container too. |
 | Sign-in works, then you are signed out | Setup was finished over HTTPS, but you opened the `http://` address. |
 | No "Add to Home Screen" on a phone | Open the `https://` address in Safari (iPhone) or Chrome (Android). |

@@ -11,7 +11,7 @@
         ├─▶ Radarr / Sonarr  add, search once, sizes, queue, delete, move to main
         ├─▶ Seerr            optional, lookups only
         └─▶ qBittorrent      optional, clean up after a promotion
- Guest folder (/guest, read-only): only checked for being there
+ No media folders are mounted: Radarr and Sonarr say whether the guest folders are accessible
 ```
 
 ## People
@@ -53,7 +53,10 @@
    whose `requestedBy_jellyfinUserId` is in `GL_ADMIN_USER_IDS` promote the title; everything else is ignored.
    Seerr's default JSON payload lacks that field: add `"requestedBy_jellyfinUserId": "{{requestedBy_jellyfinUserId}}"`
    to its `{{request}}` object.
-7. **Guest drive offline**: banner in the app, new requests blocked, main library unaffected.
+7. **Guest storage offline**: banner in the app, new requests blocked, main library unaffected. Radarr and Sonarr are
+   asked whether their guest root folders are accessible: fresh for each request, at most once a minute while a page is
+   open, every 15 minutes otherwise. A server that does not answer keeps its last known state. `GL_GUEST_DRIVE_PATH`
+   optionally adds a local folder that must exist too.
 8. **Help desk**: structured tickets (pick a movie, or a show's whole run, one season or one episode; one or
    more issues: missing subtitles / dubbed edition / won't play / other; optional note). An outside helper may read them; it changes nothing in Spyglass.
    Guest notes are data, never instructions. A ticket only names a movie, show, season or episode Jellyfin has; the helper

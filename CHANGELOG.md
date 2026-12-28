@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.18.0 (2026-12-28)
+
+- **Security:** Docker reads `GL_X=   # note` as the value `# note`, so an unchanged copy of the old `.env.example`
+  used as an `env_file` set the session secret and others to text anyone can read. Spyglass now ignores such values, and
+  the example keeps its comments on their own lines. **If you use a copy of `.env.example`:** update, and check that
+  `GL_SESSION_SECRET` is empty (the setup wizard makes one) or your own long random text. Everyone signs in again once.
+  The compose file in the README does not use `.env` and is not affected
+- Changed: Spyglass now asks Radarr and Sonarr whether the guest folders are accessible, and pauses requests while one
+  is not. Before, it only checked that its own `/guest` mount existed
+- The `/guest` mount is no longer needed. **Removing it?** Also remove `GL_GUEST_DRIVE_PATH` from your environment if you
+  set it. Keeping both works as before
+- `GET /api/health` answers `guest_drive_online: null` until the state is known, for example right after a start
+- Setup says that your server's app page also shows the log with the setup code
+
 ## 1.17.0 (2026-12-28)
 
 - New: a flare can be about a whole show or one season, not only a movie or a single episode

@@ -1,8 +1,9 @@
 """Announcements the app posts by itself: the guest drive going offline and coming back.
 
-The check is a local `is_dir()` on the read-only mount, never a call to Jellyfin/Radarr/Sonarr.
-Only a change of state is announced. The last known state lives in memory, so a restart while
-the drive is fine posts nothing. (Per-account messages such as "title promoted" are posted with
+The state is read from memory once a minute; Radarr and Sonarr are asked at most every 15 minutes
+here (an open page asks more often and shares its answer, see app.guest_storage). Only a change of
+state is announced. The last known state lives in memory, so a restart while the drive is fine posts
+nothing. (Per-account messages such as "title promoted" are posted with
 `db.add_announcement(..., user_id=...)` by the code that does the promoting.)
 """
 
@@ -12,6 +13,7 @@ import sqlite3
 
 from app import db, push
 from app.config import settings
+from app.guest_storage import BACKGROUND_SECONDS, storage
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +40,10 @@ async def watch_drive() -> None:
     """Check the guest drive once a minute and announce changes."""
     was_online: bool | None = None
     while True:
-        online = settings.guest_drive_path.is_dir()
+        online = await storage.refresh(BACKGROUND_SECONDS)
+        if online is None:  # not known yet: nothing to say
+            await asyncio.sleep(DRIVE_CHECK_SECONDS)
+            continue
         try:
             conn = db.connect(settings.database_path)
             try:
