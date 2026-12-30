@@ -61,6 +61,8 @@
     // Never show anchors from before a visit to the feed.
     board = null;
     boardError = '';
+    known.clear();
+    ticks = {};
     getLeaderboard()
       .then((rows) => live && (board = rows))
       .catch((e: Error) => live && (boardError = e.message));
@@ -72,7 +74,36 @@
   function anchorSet(kind: string, id: number, state: AnchorChange) {
     const same = (t: { kind: string; id: number }) => t.kind === kind && t.id === id;
     for (const card of cards?.filter(same) ?? []) Object.assign(card, { anchors: state.anchors, anchored: state.anchored });
-    for (const row of board?.filter(same) ?? []) Object.assign(row, { anchors: state.total, recent: state.recent, anchored: state.anchored });
+    for (const row of board?.filter(same) ?? []) {
+      known.set(`${row.kind}:${row.id}`, { anchors: state.total, anchored: state.anchored });
+      setCount(row, state.total);
+      Object.assign(row, { recent: state.recent, anchored: state.anchored });
+    }
+  }
+
+  // A board row's count follows the press at once: the last number the server gave, plus or minus the one
+  // anchor being given or taken back (never a running sum, so quick presses cannot drift). A refusal calls
+  // this again with the old state and the number goes back; the answer then sets the real counts.
+  const known = new Map<string, { anchors: number; anchored: boolean }>();
+  function preview(row: Rank, anchored: boolean) {
+    const key = `${row.kind}:${row.id}`;
+    let base = known.get(key);
+    if (!base) known.set(key, (base = { anchors: row.anchors, anchored: row.anchored }));
+    setCount(row, Math.max(0, base.anchors + (anchored === base.anchored ? 0 : anchored ? 1 : -1)));
+    row.anchored = anchored;
+  }
+
+  // The tick: the row always holds the real number; this only remembers the one that just left and which
+  // way it went, for a short roll drawn beside it (hidden from screen readers, none with reduced motion).
+  let ticks = $state<Record<string, { was: number; up: boolean; n: number; live: boolean }>>({});
+  function setCount(row: Rank, anchors: number) {
+    if (anchors === row.anchors) return;
+    const key = `${row.kind}:${row.id}`;
+    ticks[key] = { was: row.anchors, up: anchors > row.anchors, n: (ticks[key]?.n ?? 0) + 1, live: true };
+    row.anchors = anchors;
+  }
+  function tickDone(key: string, n: number) {
+    if (ticks[key]?.n === n) ticks[key].live = false;
   }
 
   // Same choice as on the search page: only iPhone and iPad pick between Swiftfin, Jellyfin and the website.
@@ -244,6 +275,8 @@
     {:else}
       <ol class="board">
         {#each board as row, i (`${row.kind}:${row.id}`)}
+          {@const key = `${row.kind}:${row.id}`}
+          {@const tick = ticks[key]}
           <li>
             <span class="rank">{i + 1}</span>
             <span class="thumb">
@@ -258,12 +291,17 @@
               </a>
               <span class="by">{row.added_by ? `Added by ${row.added_by}` : 'New on the server'}</span>
               <span class="score">
-                <Icon name="anchor" size={14} />{row.anchors}<span class="sr-only"> {anchorWords(row.anchors)}</span>
+                <!-- The number is the data, always. The old one beside it is only drawn while it rolls away. -->
+                <Icon name="anchor" size={14} /><span class="count" class:up={tick?.up === true} class:down={tick?.up === false}>
+                  {#key tick?.n}
+                    <span class="now">{row.anchors}</span>{#if tick?.live}<span class="was" aria-hidden="true" onanimationend={() => tickDone(key, tick.n)}>{tick.was}</span>{/if}
+                  {/key}
+                </span><span class="sr-only"> {anchorWords(row.anchors)}</span>
                 {#if row.recent > 0}<span class="recent">+{row.recent} this week</span>{/if}
               </span>
             </span>
             <span class="act">
-              <AnchorButton hideCount kind={row.kind} id={row.id} anchors={row.anchors} anchored={row.anchored} onchange={(s) => anchorSet(row.kind, row.id, s)} />
+              <AnchorButton hideCount kind={row.kind} id={row.id} anchors={row.anchors} anchored={row.anchored} onpreview={(on) => preview(row, on)} onchange={(s) => anchorSet(row.kind, row.id, s)} />
             </span>
             {#if row.play_url}
               <span class="act play">
@@ -350,6 +388,43 @@
   /* TV: under the cover's anchor mark. */
   .marks { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
   .recent.on-cover { margin: 0; background: #02070de6; font-size: 1rem; line-height: 1.4; }
+  /* The top three carry more weight, and first place the most: a larger brass numeral and a larger poster
+     with a brass rim (the porthole's). From fourth place down nothing changes. Second and third keep the
+     width of first place's poster, so the three titles start on one line. */
+  .board li:nth-child(-n + 3) .rank { color: color-mix(in srgb, var(--brass) 72%, var(--mist)); font-size: 1.3rem; line-height: 1; }
+  .board li:nth-child(-n + 3) .thumb {
+    flex-basis: 44px;
+    height: 66px;
+    margin-inline: 2px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--brass) 38%, transparent);
+  }
+  .board li:first-child { padding-block: 0.7rem; }
+  .board li:first-child .rank { color: var(--brass); font-size: 1.8rem; font-weight: 900; }
+  .board li:first-child .thumb {
+    flex-basis: 48px;
+    height: 72px;
+    margin-inline: 0;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--brass) 62%, transparent), 0 0 20px color-mix(in srgb, var(--brass) 24%, transparent);
+  }
+  .board li:first-child .row-link { font-size: 1rem; }
+  /* The count's tick. The window clips the roll top and bottom only, so a wider old number is not cut. */
+  .count { position: relative; display: inline-block; overflow-x: visible; overflow-y: clip; font-variant-numeric: tabular-nums; }
+  .was { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Up: waits 140 ms for the anchor to touch down in its button (AnchorButton's drop), then rolls.
+       Down (taken back, or refused): at once and shorter. */
+    .count.up { --roll: 100%; --tick: var(--entry-time); --wait: 140ms; }
+    .count.down { --roll: -100%; --tick: var(--state-time); --wait: 0ms; }
+    .count:is(.up, .down) .now { animation: count-in var(--tick) var(--ease) var(--wait) backwards; }
+    .count:is(.up, .down) .was { animation: count-out var(--tick) var(--ease) var(--wait) backwards; }
+  }
+  @keyframes count-in {
+    from { opacity: 0; transform: translateY(var(--roll)); }
+  }
+  @keyframes count-out {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(calc(var(--roll) * -1)); }
+  }
   .act { position: relative; z-index: 1; flex: none; }
   .act.play { margin-top: 0; }
   .act.play :global(.btn.small) { width: auto; min-width: 3.6rem; }

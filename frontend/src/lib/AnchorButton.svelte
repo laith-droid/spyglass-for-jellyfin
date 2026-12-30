@@ -1,9 +1,14 @@
 <script module lang="ts">
-  import { getAnchors } from './api';
-  import { createAnchorBatch } from './anchorBatch.js';
+  import { getAnchors, setAnchor, type TitleKind } from './api';
+  import { createAnchorBatch, createAnchorPresses } from './anchorBatch.js';
 
   // Shared by every anchor, so a whole list of posters is one request.
   const loadAnchor = createAnchorBatch(getAnchors);
+  // Also shared: a title's presses go out in order, whichever of its anchors was pressed.
+  const pressAnchor = createAnchorPresses((key, on) => {
+    const [kind, id] = key.split(':');
+    return setAnchor(kind as TitleKind, Number(id), on);
+  });
 </script>
 
 <script lang="ts">
@@ -13,7 +18,7 @@
   // its own state. On a TV poster (STILL_ANCHOR) it is only a gold mark with the count, and only above zero.
   import { getContext, untrack } from 'svelte';
   import { STILL_ANCHOR } from '../tv/tvHero.js';
-  import { setAnchor, type AnchorChange, type AnchorState,type TitleKind } from './api';
+  import { type AnchorChange, type AnchorState } from './api';
   import { anchorChanged, onAnchorChange } from './anchorBatch.js';
   import { anchorFailed, anchorWords } from './deck.js';
   import Icon from './Icon.svelte';
@@ -30,8 +35,11 @@
     /** Words before the count, where the button has the room (TV's title page). */
     text?: string;
     onchange?: (state: AnchorChange) => void;
+    /** Which way the anchor shows right now, told at each press before the server answers and again if it
+     *  refuses, so a place that shows its own count can follow at once and go back. */
+    onpreview?: (anchored: boolean) => void;
   }
-  let { kind, id, anchors, anchored = false, overlay = false, hideCount = false, text = '', onchange }: Props = $props();
+  let { kind, id, anchors, anchored = false, overlay = false, hideCount = false, text = '', onchange, onpreview }: Props = $props();
 
   const still = getContext<boolean>(STILL_ANCHOR) ?? false;
 
@@ -39,7 +47,11 @@
     untrack(() => (anchors === undefined ? null : { anchors, anchored })),
   );
   let pulsing = $state(false);
+  // Where the count is hidden (the leaderboard's row): giving drops the anchor into its button.
+  let landing = $state(false);
   let error = $state('');
+  // Presses can overlap: only the newest one starts a movement.
+  let presses = 0;
 
   $effect(() => {
     if (untrack(() => view) !== null) return;
@@ -63,18 +75,34 @@
     const on = !before.anchored;
     error = '';
     view = { ...before, anchored: on, anchors: Math.max(0, before.anchors + (on ? 1 : -1)) };
+    onpreview?.(on);
+    const press = ++presses;
     pulsing = false;
-    // Restart the pulse even when pressed again quickly.
-    requestAnimationFrame(() => (pulsing = true));
-    try {
-      const state = await setAnchor(kind, id, on);
-      view = state;
-      anchorChanged(`${kind}:${id}`, state);
-      onchange?.(state);
-    } catch (e) {
-      view = before;
-      error = anchorFailed(on, (e as Error).message);
+    // In a leaderboard row, giving drops the anchor in and taking back stays still. Two gives always have a
+    // take-back between them, which ends the drop, so it restarts by itself and starts with the row's count.
+    landing = hideCount && on;
+    // Everywhere else both ways pulse; restart the pulse even when pressed again quickly.
+    if (!hideCount) requestAnimationFrame(() => press === presses && (pulsing = true));
+    const key = `${kind}:${id}`;
+    const result = await pressAnchor(key, on, before);
+    // A newer press is on its way: its state stays on screen until its own answer arrives.
+    if (!result) return;
+    const { state, answer, error: refused } = result;
+    view = state;
+    anchorChanged(key, state);
+    // With no answer at all there are no new counts to hand on, only the way back.
+    if (answer) onchange?.(answer);
+    else onpreview?.(state.anchored);
+    if (refused) {
+      landing = false;
+      error = anchorFailed(on, (refused as Error).message);
     }
+  }
+
+  // The ring is the last part of the drop to end.
+  function moved(e: AnimationEvent) {
+    pulsing = false;
+    if (e.animationName.endsWith('anchor-ring')) landing = false;
   }
 
   // The failure goes away by itself; pressing the anchor again clears it at once.
@@ -99,11 +127,13 @@
     class="anchor"
     class:gold={view.anchored}
     class:overlay
+    class:bare={hideCount}
     class:pulse={pulsing}
+    class:land={landing}
     aria-pressed={view.anchored}
     aria-label={view.anchored ? 'Take back your anchor' : 'Give a gold anchor'}
     onclick={toggle}
-    onanimationend={() => (pulsing = false)}
+    onanimationend={moved}
   >
     <Icon name="anchor" size={overlay ? 18 : 22} />
     {#if text}<span>{text}</span>{/if}
@@ -200,12 +230,44 @@
     text-align: center;
     pointer-events: none;
   }
+  /* Leaderboard row (count hidden): the ring that spreads where the anchor lands. Out of sight at rest. */
+  .anchor.bare { position: relative; }
+  .anchor.bare::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--brass);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .anchor.pulse { animation: anchor-pulse 280ms var(--ease); }
+    /* The anchor falls, touches down at 140 ms (half of --panel-time) and settles; the ring starts there,
+       and so does the row's count in Deck.svelte. About 400 ms from press to rest. */
+    .anchor.land :global(svg) { animation: anchor-drop var(--panel-time) linear; }
+    .anchor.land::after { animation: anchor-ring 260ms var(--ease) 140ms; }
     .toast { animation: toast-in var(--state-time) var(--ease); }
   }
   @keyframes anchor-pulse {
     40% { transform: scale(1.14); }
+  }
+  /* The fall speeds up and the settle slows down. The curve is in the steps, because keyframes may only set
+     transform and opacity (tests/dist.test.mjs). */
+  @keyframes anchor-drop {
+    0% { opacity: 0.35; transform: translateY(-11px); }
+    17% { opacity: 0.41; transform: translateY(-9.7px); }
+    32% { opacity: 0.57; transform: translateY(-6.5px); }
+    43% { opacity: 0.78; transform: translateY(-2.2px); }
+    50% { opacity: 1; transform: translateY(2.5px); }
+    58% { opacity: 1; transform: translateY(1.5px); }
+    67% { opacity: 1; transform: translateY(0.7px); }
+    80% { opacity: 1; transform: translateY(0.2px); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes anchor-ring {
+    from { opacity: 0.6; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.32); }
   }
   @keyframes toast-in {
     from { opacity: 0; transform: translateY(8px); }

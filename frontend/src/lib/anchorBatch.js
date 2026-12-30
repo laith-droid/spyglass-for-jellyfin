@@ -38,6 +38,36 @@ export function createAnchorBatch(fetchMany) {
   };
 }
 
+/**
+ * Presses on an anchor, sent one at a time for each title so the server gets them in the order they were made.
+ * `press` answers null when a newer press of the same title is waiting: that one settles what is shown.
+ * The newest press gets `answer`, the last thing the server said during this run of presses (null if it
+ * refused them all), `state`, which is that answer or else what was shown before the run, and `error` if the
+ * newest press itself was refused.
+ */
+export function createAnchorPresses(send) {
+  const runs = new Map();
+
+  return function press(key, on, before) {
+    let run = runs.get(key);
+    if (!run) runs.set(key, (run = { tail: Promise.resolve(), newest: 0, state: before, answer: null }));
+    const mine = ++run.newest;
+    const result = run.tail.then(async () => {
+      let error = null;
+      try {
+        run.state = run.answer = await send(key, on);
+      } catch (e) {
+        error = e;
+      }
+      if (mine !== run.newest) return null;
+      runs.delete(key);
+      return { state: run.state, answer: run.answer, error };
+    });
+    run.tail = result;
+    return result;
+  };
+}
+
 const listeners = new Set();
 
 /** Tell every anchor on screen that `key` now has this state. */

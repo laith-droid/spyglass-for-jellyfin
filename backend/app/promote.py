@@ -189,10 +189,10 @@ async def _remove_torrents(
 ) -> tuple[int, str]:
     """Remove the title's torrents that are in the guest category. Never raises: the files have
     moved already, so a failure here is only reported back."""
-    if not download_ids:
+    if not download_ids or qbit is None:  # no download client set up: nothing to report
         return 0, ""
-    if qbit is None or not cfg.guest_category:
-        return 0, "qBittorrent is not set up, so the seeding torrent was left in place."
+    if not cfg.guest_category:
+        return 0, "No guest category is set for the download client, so no torrent was removed."
     try:
         torrents = await qbit.torrents(sorted(download_ids))
         guest = [t for t in torrents if t.category == cfg.guest_category]
@@ -204,7 +204,7 @@ async def _remove_torrents(
         await qbit.delete(in_library, delete_files=False)
     except QbitError as exc:
         log.warning("removing the seeding torrent failed: %s", exc)
-        return 0, "The title moved, but its seeding torrent could not be removed from qBittorrent."
+        return 0, "The title moved, but its seeding torrent could not be removed from the download client."
     warning = ""
     if in_library:
         warning = (

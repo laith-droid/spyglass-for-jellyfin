@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0 (2026-12-30)
+
+- Fixed: moving a guest title to the main library no longer says a seeding torrent was left in place when no download
+  client is set up. Spyglass had not checked, and often there was no torrent
+- New: the message after a move says that Jellyfin can take a minute or two to show the title in its new place
+- Changed: messages in the app say "download client" and no longer name one
+- Changed: on the Deck's leaderboard, a new anchor drops into place, the count ticks up, and the top 3 stand out in brass
+
 ## 1.18.0 (2026-12-28)
 
 - **Security:** Docker reads `GL_X=   # note` as the value `# note`, so an unchanged copy of the old `.env.example`

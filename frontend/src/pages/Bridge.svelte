@@ -325,7 +325,7 @@
     try {
       const done = await promoteTitle(t);
       titles = (titles ?? []).filter((x) => titleKey(x) !== titleKey(t));
-      titlesNote = `${done.title} joined the main library.${done.warning ? ' ' + done.warning : ''}`;
+      titlesNote = `${done.title} joined the main library. It can take a minute or two to show up in Jellyfin.${done.warning ? ' ' + done.warning : ''}`;
       titlesError = '';
       loadUsers();
     } catch (e) {

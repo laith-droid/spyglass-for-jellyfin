@@ -1,6 +1,7 @@
 """Promote to main: the move is made with file move on, nothing is deleted or searched."""
 
 import json
+import re
 from dataclasses import replace
 from urllib.parse import parse_qs
 
@@ -412,7 +413,7 @@ def test_without_qbit_the_torrent_is_left_alone(client, db, arr):
     r = client.post("/api/admin/promote", json={"tmdb_id": 841})
     assert r.status_code == 200
     assert r.json()["torrents_removed"] == 0
-    assert "not set up" in r.json()["warning"]
+    assert r.json()["warning"] == ""
     assert dbmod.movie_owner(db, 841) is None
 
 
@@ -425,9 +426,26 @@ def test_empty_guest_category_removes_no_torrent(client, db, arr, qbit):
     r = client.post("/api/admin/promote", json={"tmdb_id": 841})
     assert r.status_code == 200, r.text
     assert r.json()["torrents_removed"] == 0
-    assert r.json()["warning"]
+    warning = "No guest category is set for the download client, so no torrent was removed."
+    assert r.json()["warning"] == warning
     assert qbit.deleted() == []
     assert dbmod.movie_owner(db, 841) is None
+
+
+@pytest.mark.parametrize("case", ["empty category", "removal failed", "files kept"])
+def test_move_warnings_name_no_torrent_program(client, db, arr, qbit, case):
+    if case == "empty category":
+        app.dependency_overrides[get_promote_config] = lambda: replace(CFG, guest_category="")
+    elif case == "removal failed":
+        qbit.fail = True
+    else:
+        qbit.torrents[0]["content_path"] = "/guest/movies/Dune (2021)"
+    own_movie(db, user(db, "jf-guest"))
+    sign_in(client, user(db, ADMIN_JF))
+    r = client.post("/api/admin/promote", json={"tmdb_id": 841})
+    assert r.status_code == 200, r.text
+    assert r.json()["warning"]
+    assert not re.search("qbittorrent|transmission|deluge", r.text, re.IGNORECASE)
 
 
 @pytest.mark.parametrize("unset", ["radarr_main_root", "radarr_guest_root"])
