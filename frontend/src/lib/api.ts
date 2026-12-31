@@ -359,6 +359,8 @@ export interface LockerItem {
   app_url: string | null;
   /** Small poster from Jellyfin; null when Jellyfin does not list the title. */
   poster_url: string | null;
+  /** Full-size poster, there while the title is still on its way too. */
+  poster: string | null;
   /** The movie's TMDB id, or the season's show by TVDB id: what a gold anchor goes on. */
   tmdb_id: number | null;
   tvdb_id: number | null;
@@ -385,6 +387,8 @@ export interface RequestStatus {
   state: 'queued' | 'downloading' | 'waiting' | 'ready' | 'failed';
   progress: number | null;
   created_at: string;
+  /** Bytes set aside when it was requested. */
+  estimate: number;
   /** Set only for ready requests Jellyfin lists; null otherwise or while it is unreachable. */
   play_url: string | null;
   app_url: string | null;

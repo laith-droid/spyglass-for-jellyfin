@@ -417,3 +417,8 @@ def test_poster_only_for_titles_jellyfin_lists(client, db):
     assert posters[season] == "/api/img/jf/season200s1/thumb"
     assert posters[waiting] is None
     assert posters[queued] is None
+
+
+def test_a_request_says_what_was_set_aside_for_it(client, db):
+    movie_row(db, sign_in(client, db), 2)
+    assert client.get("/api/requests").json()[0]["estimate"] == GB

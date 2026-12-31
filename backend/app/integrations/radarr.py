@@ -53,6 +53,7 @@ class Movie(ArrModel):
     size_on_disk: int = 0
     quality_profile_id: int = 0
     tags: list[int] = []
+    images: list[dict[str, Any]] = []
 
 
 class MovieFile(ArrModel):

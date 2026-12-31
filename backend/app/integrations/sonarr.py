@@ -97,6 +97,7 @@ class Series(ArrModel):
     quality_profile_id: int = 0
     statistics: SeriesStatistics | None = None
     tags: list[int] = []
+    images: list[dict[str, Any]] = []
 
 
 class EpisodeFile(ArrModel):

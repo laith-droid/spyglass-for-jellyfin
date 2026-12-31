@@ -55,6 +55,7 @@ class RequestStatusOut(BaseModel):
     state: str  # "queued", "downloading", "waiting" (for Jellyfin), "ready" or "failed"
     progress: int | None  # percent while downloading
     created_at: str
+    estimate: int  # bytes set aside when it was requested
     # Only for "ready" requests Jellyfin lists for the user; None otherwise or while it is unreachable.
     play_url: str | None = None
     app_url: str | None = None

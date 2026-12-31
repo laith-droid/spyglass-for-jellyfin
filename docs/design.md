@@ -204,17 +204,20 @@ so with Retry; Search itself keeps working. Requests made on the page show on th
 
 ### Quarters
 
-Porthole at the top (section 5), then the friend's requests as a list grouped Sailing → Charted → Capsized →
-Boarded, each with tagline + caption and a remove action.
+Porthole at the top (section 5), then **Your titles**: one list, each movie or season once, in the order Sailing →
+Docking → Charted → Capsized → Boarded. A card has the poster, the title, tagline and size on one line, the plain
+caption, a progress bar while downloading, and Remove. The size is what is on disk; before that it reads
+"about 9 GB", what was set aside. Removing a title still on its way cancels the request, and the sheet says so. A
+request whose add failed has no Remove. On phones the name uses the card's full width, with Remove beside the status.
 
-A title Jellyfin lists for the friend (an Aboard row, or a ready request) is a link with a small `›`: it opens
-that exact movie or season like "Play in Jellyfin" (Swiftfin or the website, "Where do you watch?" when nothing
-is chosen yet; a season Jellyfin does not list on its own opens its show). Remove stays a separate button. A
-title still downloading or not listed yet stays plain text, and so does every title while Jellyfin is down.
+A title Jellyfin lists for the friend is a link with a small `›`: it opens that exact movie or season like "Play in
+Jellyfin" (Swiftfin or the website, "Where do you watch?" when nothing is chosen yet; a season Jellyfin does not
+list on its own opens its show). A title still downloading or not listed yet stays plain text, and so does every
+title while Jellyfin is down.
 
-Request and Aboard rows start with a **small poster thumbnail** (40 × 60, Jellyfin's poster for the same title,
-sent as `poster_url` next to `play_url`). Its size is reserved so rows never jump; the image fades in as it
-loads. No poster (not listed yet, or the image fails): a neutral `--shallow` placeholder of the same size.
+Cards start with a **small poster thumbnail** (40 × 60). Its size is reserved so rows never jump; the image fades in
+as it loads. It is Jellyfin's poster (`poster_url`) once listed, before that the one Radarr or Sonarr knows
+(`poster`). No poster, or the image fails: a neutral placeholder of the same size with the state's icon.
 
 ### Log
 
@@ -277,8 +280,13 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   under the Search box for quick edits.
 - Arrows move to the nearest control that way, Select activates. Focus is a light ring with a glow and a
   slight lift, never colour alone, and is never left on nothing.
-- Quarters starts at the top, porthole in view: on "Ask for more space", or on the "Asked for more space" line
-  while a request is waiting. Never on a Remove.
+- **Quarters** is a slim storage strip (bar, numbers, "Ask for more space") over a wall of posters with a fixed
+  number across: 5, or 4 on screens below 1080p. No hero, so the posters get the screen. The remote starts on the
+  first poster, and every title can be reached. Movie or season and the size are under the poster; a title not
+  ready yet says so over its foot ("Downloading 42%", with a bar). Select opens the title page. Nothing can be
+  removed on a TV: one line says "Remove titles on your phone or computer."
+- **Flare** puts the form on the left and the scene over "Your flares" on the right, so an empty form fits one
+  screen. **Log** starts on the newest entry and moves entry by entry; Down from an entry reaches its Dismiss.
 - Back goes one level up: sheet or dialog, title or person page, page, rail, then "Close Spyglass?" (Cancel
   focused). Only Close leaves. The TV shell calls `window.spyglassBack()`: true means Spyglass handled it,
   false (only after Close) means the shell may close.
@@ -288,7 +296,7 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   Sign out on a TV forgets that account too. Accounts unused for 180 days drop off.
 - **Add account** shows a Jellyfin Quick Connect code: "On your phone, open Jellyfin → Settings → Quick Connect
   and enter this code." Codes last 5 minutes. "Sign in with password" is the fallback.
-- **Hero:** the top 45% of Home (browsing), Deck and Quarters shows the focused title: backdrop, name, year,
+- **Hero:** the top 45% of Home (browsing) and Deck shows the focused title: backdrop, name, year,
   rating, two lines of summary and "Added by <name>" (only for titles on the server). It stays put while the
   rows scroll under it, at a fixed height; it changes once focus rests (~120 ms), and the old picture stays
   until the next one is ready, then they crossfade (~250 ms).
@@ -308,7 +316,7 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   its place with a skeleton, so the order is fixed and nothing jumps. The app opens from the cached shell, so a
   release shows one launch later.
 - **Deck** is three rows, no switches: Picked for you, Top 10 (all-time anchors, big rank numerals, "+N this week" on the cover), New on the server.
-- Play (title page, a title in Quarters) opens the Jellyfin Android TV app, never
+- Play (on the title page) opens the Jellyfin Android TV app, never
   Swiftfin or the website, and never asks where to watch. A note at the bottom says "Opening Jellyfin. Look
   for <title>.", since the app may open on its home screen.
 

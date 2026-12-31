@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0 (2026-12-31)
+
+- Changed: Quarters shows each title once. Requests and Aboard are one list with the status, the size and Remove
+  together, and titles on their way have a poster too
+- Changed: removing a title that is still on its way says that it cancels the request
+- New on TV: Quarters is a wall of posters, 5 across, or 4 on screens below 1080p. Every title can be reached with the
+  remote, and nothing can be removed on a TV
+- New on TV: Flare fits one screen, with the form beside your flares, and the Log moves message by message
+- `GET /api/requests` adds `estimate`, and `GET /api/locker` adds `poster`
+
 ## 1.19.0 (2026-12-30)
 
 - Fixed: moving a guest title to the main library no longer says a seeding torrent was left in place when no download

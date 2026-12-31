@@ -326,11 +326,13 @@ def test_locker_lists_only_my_items_with_their_size(client, db, arr):
     assert r.json() == [
         {"id": movie, "kind": "movie", "title": f"movie {GUEST_TMDB}", "season_number": None, "size": 5 * GB,
          "play_url": f"{PUBLIC}/web/#/details?id=movie10", "app_url": "swiftfin://server1/jf-ana/item/movie10",
-         "poster_url": "/api/img/jf/movie10/thumb", "tmdb_id": GUEST_TMDB, "tvdb_id": None},
+         "poster_url": "/api/img/jf/movie10/thumb", "tmdb_id": GUEST_TMDB, "tvdb_id": None,
+         "poster": None},
         {"id": season,"kind": "season", "title": f"show {SHARED_TVDB}", "season_number": 2, "size": 6 * GB,
          "play_url": f"{PUBLIC}/web/#/details?id=season200s2",
          "app_url": "swiftfin://server1/jf-ana/item/season200s2",
-         "poster_url": "/api/img/jf/season200s2/thumb", "tmdb_id": None, "tvdb_id": SHARED_TVDB},
+         "poster_url": "/api/img/jf/season200s2/thumb", "tmdb_id": None, "tvdb_id": SHARED_TVDB,
+         "poster": None},
     ]  # fmt: skip
     assert writes(arr) == []
 
@@ -403,3 +405,27 @@ def test_jellyfin_unreachable_still_lists_quarters_without_links(client, db, jel
 def test_needs_sign_in(client):
     assert client.get("/api/locker").status_code == 401
     assert client.delete("/api/locker/1").status_code == 401
+
+
+def test_a_title_has_its_poster_before_anything_is_on_disk(client, db, arr):
+    cover = {"coverType": "poster", "remoteUrl": "https://image.tmdb.org/t/p/original/abc.jpg"}
+    arr.on("GET", "/movie", [{"id": 9, "title": "On Its Way", "tmdbId": 90, "images": [cover]}])
+    banner = {"coverType": "poster", "remoteUrl": "https://artworks.thetvdb.com/banners/show.jpg"}
+    show = {"id": 8, "title": "Coming Show", "tvdbId": 800, "images": [banner]}
+    arr.on_call(
+        "GET",
+        "/series",
+        lambda r: httpx.Response(200, json=[show] if r.url.params.get("tvdbId") == "800" else []),
+    )
+    arr.on("GET", "/episodefile", [])
+    ana = guest(db, "ana")
+    own_movie(db, ana, 90)
+    own_season(db, ana, 800, 1)
+    own_season(db, ana, 900, 1)  # not in Sonarr any more
+    sign_in(client, ana)
+
+    movie, season, gone = client.get("/api/locker").json()
+
+    assert (movie["poster"], movie["poster_url"]) == ("/api/img/tmdb/poster/abc.jpg", None)
+    assert (season["size"], season["poster"]) == (0, "/api/img/tvdb/poster/banners/show.jpg")
+    assert gone["poster"] is None

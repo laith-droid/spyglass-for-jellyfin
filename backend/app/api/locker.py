@@ -35,6 +35,8 @@ class ItemOut(BaseModel):
     poster_url: str | None = None  # small Jellyfin poster, same condition as play_url
     tmdb_id: int | None = None  # movie; with tvdb_id, the title a gold anchor goes on
     tvdb_id: int | None = None  # season's series
+    # Full-size poster from Radarr/Sonarr: there while the title is still on its way, unlike poster_url.
+    poster: str | None = None
 
 
 class RemovedOut(BaseModel):
@@ -81,6 +83,7 @@ async def get_locker(
                 poster_url=link.poster_url if link else None,
                 tmdb_id=item.tmdb_id,
                 tvdb_id=item.tvdb_id,
+                poster=item.poster,
             )
         )
     return out

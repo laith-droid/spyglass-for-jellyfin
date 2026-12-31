@@ -8,7 +8,12 @@
   import { logWords } from '../lib/states';
   import { entryLink } from '../lib/titlePage.js';
   import { unread } from '../lib/unread';
+  import { entryTabindex, tvOnly } from '../lib/tv.js';
+  import { tvMode } from '../lib/tvSeam';
   import { disablePush, enablePush, needsInstall, pushState, type PushState } from '../lib/push';
+
+  // On TV every entry takes focus, so the remote reads the Log entry by entry; Dismiss is one press further.
+  const tv = tvMode();
 
   let items = $state<Announcement[] | null>(null);
   let error = $state('');
@@ -107,19 +112,19 @@
     <p class="error" role="alert">{error} <button class="btn" onclick={load}>Retry</button></p>
   {/if}
   {#if items === null && !error}
-    <div class="stack"><Skeleton height="4rem" /><Skeleton height="4rem" /></div>
+    <div class="stack" aria-busy={tv ? 'true' : undefined}><Skeleton height="4rem" /><Skeleton height="4rem" /></div>
   {:else if items && items.length === 0}
     <Horizon book />
     <p class="empty"><span>The log is empty.</span> Notices and answers to your flares will show here.</p>
   {:else if items}
-    <div class="days fade-in">
+    <div class="days fade-in" data-tv-first={tvOnly(tv)}>
       {#each days as day (day.key)}
         <h3 class="day">{day.label}</h3>
         <ol>
           {#each day.items as a (a.id)}
             {@const w = logWords(a)}
             {@const link = entryLink(a)}
-            <li class="card-panel" class:unread={!a.read} class:read={a.read} class:linked={link}>
+            <li class="card-panel" class:unread={!a.read} class:read={a.read} class:linked={link} tabindex={entryTabindex(tv, link)}>
               <span class="tagline {w.tone}">
                 {#if !a.read}<span class="dot" role="img" aria-label="Unread"></span>{/if}{w.tagline}
               </span>

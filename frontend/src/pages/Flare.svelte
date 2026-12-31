@@ -187,7 +187,7 @@
   const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 </script>
 
-<section>
+<section class={tv ? 'flare-page' : undefined}>
   <h2>Flare</h2>
   <div class="scene">
     <FlareScene flares={sky} {launching} />

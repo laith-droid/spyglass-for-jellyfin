@@ -18,6 +18,7 @@ from app import db
 from app.integrations.radarr import RadarrClient
 from app.integrations.sonarr import SonarrClient
 from app.requests import _lock, is_under
+from app.search import poster_url
 from app.usage import UsageTracker
 
 
@@ -38,6 +39,7 @@ class Item:
     size: int  # bytes on disk now
     tmdb_id: int | None = None  # movie
     tvdb_id: int | None = None  # season's series
+    poster: str | None = None  # full-size, from Radarr/Sonarr, so it is there before Jellyfin lists it
 
 
 class NotFound(Exception):
@@ -58,11 +60,15 @@ async def list_items(
     """The guest's movies and seasons with their size on disk (0 while not downloaded yet)."""
     items: list[Item] = []
     season_sizes: dict[int, dict[int, int]] = {}  # tvdb id -> season -> bytes, one call per series
+    posters: dict[int, str | None] = {}  # tvdb id -> the show's poster
     for row in db.owned_items(conn, user_id):
         if row["media_type"] == "movie":
             movie = await radarr.movie_by_tmdb(row["tmdb_id"])
             size = movie.size_on_disk if movie else 0
-            items.append(Item(row["id"], "movie", row["title"], None, size, tmdb_id=row["tmdb_id"]))
+            poster = poster_url(movie.images) if movie else None
+            items.append(
+                Item(row["id"], "movie", row["title"], None, size, tmdb_id=row["tmdb_id"], poster=poster)
+            )
             continue
         tvdb_id = row["tvdb_id"]
         if tvdb_id not in season_sizes:
@@ -72,8 +78,19 @@ async def list_items(
                 for f in await sonarr.episode_files(series.id):
                     sizes[f.season_number] = sizes.get(f.season_number, 0) + f.size
             season_sizes[tvdb_id] = sizes
+            posters[tvdb_id] = poster_url(series.images) if series else None
         size = season_sizes[tvdb_id].get(row["season_number"], 0)
-        items.append(Item(row["id"], "season", row["title"], row["season_number"], size, tvdb_id=tvdb_id))
+        items.append(
+            Item(
+                row["id"],
+                "season",
+                row["title"],
+                row["season_number"],
+                size,
+                tvdb_id=tvdb_id,
+                poster=posters[tvdb_id],
+            )
+        )
     return items
 
 

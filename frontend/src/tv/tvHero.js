@@ -31,10 +31,10 @@ export function heroRating(ratings) {
   return first ? `${first.short} ${first.value}` : null;
 }
 
-/** What counts as a "row" for the hero: a poster row, or one entry of Quarters' lists. */
-export const HERO_ROWS = '.recent-row, .picked-row, .requests > li, .items > li';
+/** What counts as a "row" for the hero: a poster row. */
+export const HERO_ROWS = '.recent-row, .picked-row';
 
-/** Which of `rows` (in page order) holds `el`; -1 when none does (the porthole, a heading). */
+/** Which of `rows` (in page order) holds `el`; -1 when none does (a button, a heading). */
 export function rowIndexOf(rows, el) {
   return Array.from(rows).findIndex((row) => row.contains(el));
 }

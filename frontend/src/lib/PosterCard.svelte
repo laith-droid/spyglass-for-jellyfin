@@ -22,8 +22,10 @@
     corner?: Snippet;
     /** What TV mode's hero shows for this title while the card has focus. */
     hero?: { year?: number; by?: string | null; overview?: string };
+    /** Laid over the bottom of the poster (TV Quarters: a download's state). */
+    foot?: Snippet;
   }
-  let { title, subtitle = '', image = '', href = '', onopen, badge = null, index, children, corner, hero }: Props =
+  let { title, subtitle = '', image = '', href = '', onopen, badge = null, index, children, corner, hero, foot }: Props =
     $props();
   const tv = tvMode();
   if (tv) setContext(STILL_ANCHOR, true);
@@ -52,6 +54,7 @@
       {/key}
     {/if}
     {#if tv && corner}<div class="corner still" class:below={!!badge}>{@render corner()}</div>{/if}
+    {#if foot}<div class="foot">{@render foot()}</div>{/if}
   </div>
   <span class="caption">
     <span class="title">{title}</span>
@@ -83,6 +86,7 @@
   .corner.still { top: 6px; right: 6px; }
   /* Under the Requested clock, when both apply. */
   .corner.still.below { top: 36px; }
+  .foot { position: absolute; inset: auto 0 0; }
   .open { display: block; color: inherit; text-decoration: none; border-radius: var(--card-radius); }
   .open:focus-visible { outline: 2px solid var(--sea-glass); outline-offset: 3px; }
   .open:hover .poster { box-shadow: 0 8px 24px #02070da6, 0 0 0 1px var(--sea-glass); }

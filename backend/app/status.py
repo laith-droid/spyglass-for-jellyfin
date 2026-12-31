@@ -45,6 +45,7 @@ class RequestStatus:
     state: str  # "queued", "downloading", "waiting" (for Jellyfin), "ready" or "failed"
     progress: int | None  # percent downloaded while "downloading", else None
     created_at: str
+    estimate: int  # bytes set aside when it was requested
 
 
 def _key(row: sqlite3.Row) -> tuple:
@@ -145,6 +146,7 @@ async def request_statuses(
                 state=state,
                 progress=progress,
                 created_at=row["created_at"],
+                estimate=row["estimate_bytes"],
             )
         )
     conn.commit()

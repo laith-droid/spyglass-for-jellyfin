@@ -5,3 +5,5 @@ export function detectTv(env: {
   search: string | null | undefined;
   storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined;
 }): boolean;
+export function tvOnly(tv: boolean): '' | undefined;
+export function entryTabindex(tv: boolean, link: string | null | undefined): 0 | undefined;

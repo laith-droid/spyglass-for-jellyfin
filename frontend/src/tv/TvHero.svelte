@@ -1,5 +1,5 @@
 <script lang="ts">
-  // TV mode only: the top of Home, Deck and Quarters shows the title the remote is on (any element with
+  // TV mode only: the top of Home and Deck shows the title the remote is on (any element with
   // `data-hero`, see tvHero.js). The words follow once focus rests; the rating, summary and backdrop follow
   // from the title lookup, and the old picture stays until the new one is ready. A fixed height, so nothing
   // below ever jumps.

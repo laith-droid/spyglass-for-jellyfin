@@ -1,7 +1,7 @@
 // TV mode detection: Fire TV's user agent, or ?tv=1 / ?tv=0, remembered on the device.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectTv, isFireTv, TV_KEY } from '../src/lib/tv.js';
+import { detectTv, isFireTv, TV_KEY, entryTabindex, tvOnly } from '../src/lib/tv.js';
 
 const FIRE = 'Mozilla/5.0 (Linux; Android 9; AFTKA) AppleWebKit/537.36 (KHTML, like Gecko) Silk/120 Safari/537.36';
 const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
@@ -41,4 +41,16 @@ test('other values are ignored, and storage that refuses does no harm', () => {
   assert.equal(detectTv({ ua: FIRE, search: '', storage: broken }), true);
   assert.equal(detectTv({ ua: PHONE, search: '?tv=1', storage: broken }), true);
   assert.equal(detectTv({ ua: PHONE, search: '', storage: null }), false);
+});
+
+test('on TV a Log entry takes focus, unless its link already does', () => {
+  assert.equal(entryTabindex(true, null), 0);
+  assert.equal(entryTabindex(true, '#/spyglass/series/1'), undefined);
+  assert.equal(tvOnly(true), '');
+});
+
+test('off TV the Log gets no focus stops and no markers', () => {
+  assert.equal(entryTabindex(false, null), undefined);
+  assert.equal(entryTabindex(false, '#/spyglass/series/1'), undefined);
+  assert.equal(tvOnly(false), undefined);
 });

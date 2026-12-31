@@ -126,14 +126,17 @@ export function createDemo() {
     }],
     ['GET /requests', () => ok(requests.map((r) => {
       const t = byId(r.of);
-      return { id: r.id, media_type: r.media_type, title: t.title, ...ids(t), season_number: r.season, state: r.state, progress: r.progress, created_at: r.at, play_url: null, app_url: null, poster_url: t.poster };
+      return { id: r.id, media_type: r.media_type, title: t.title, ...ids(t), season_number: r.season, state: r.state, progress: r.progress, created_at: r.at, estimate: r.reserve ?? 12.6 * GB, play_url: null, app_url: null, poster_url: t.poster };
     }))],
-    ['GET /locker', () => ok(locker.map((l) => {
+    // Requests are owned too, with nothing on disk yet.
+    ['GET /locker', () => ok([...locker, ...requests.map((r) => ({ id: r.id, of: r.of, kind: r.media_type, season: r.season, size: 0 }))].map((l) => {
       const t = byId(l.of);
-      return { id: l.id, kind: l.kind, title: t.title, season_number: l.season, size: l.size, play_url: play(t), app_url: null, poster_url: t.poster, ...ids(t) };
+      return { id: l.id, kind: l.kind, title: t.title, season_number: l.season, size: l.size, play_url: l.size ? play(t) : null, app_url: null, poster_url: t.poster, poster: t.poster, ...ids(t) };
     }))],
     ['DELETE /locker/:id', ([id]) => {
       const i = locker.findIndex((l) => l.id === Number(id));
+      const r = requests.findIndex((x) => x.id === Number(id));
+      if (r >= 0) return requests.splice(r, 1), ok({ freed: 0 });
       return i < 0 ? no(404, 'Not in your quarters') : ok({ freed: locker.splice(i, 1)[0].size });
     }],
     ['GET /recommendations', () => ok([])],

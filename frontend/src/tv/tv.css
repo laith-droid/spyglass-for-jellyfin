@@ -214,10 +214,44 @@ html.tv .anchor svg { width: 1.2rem; height: 1.2rem; }
 html.tv .card .open { margin-bottom: 1rem; }
 html.tv .placeholders .lines { margin-bottom: 1rem; }
 
-/* Quarters and leaderboard. */
-html.tv .porthole svg { width: 11rem; }
-/* SVG text scales with the drawing (200 units across 11rem): 18.5 units is just over 24 px. */
-html.tv .porthole .unit { font-size: 18.5px; }
+/* Flare: the form on the left, the scene over "Your flares" on the right. An empty form fits one screen. */
+html.tv .flare-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-rows: repeat(6, auto) 1fr;
+  gap: 0.8rem 2rem;
+  align-items: start;
+  max-width: none;
+}
+html.tv .flare-page > * { grid-column: 2; min-width: 0; margin: 0; }
+html.tv .flare-page > h2 { grid-column: 1 / -1; }
+html.tv .flare-page > form { grid-column: 1; grid-row: 2 / -1; gap: 0.6rem; }
+html.tv .flare-page fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.tv .flare-page legend { grid-column: 1 / -1; }
+html.tv .flare-page .choice { min-height: 2.6rem; }
+html.tv .flare-page textarea { height: 4.4rem; resize: none; }
+
+/* Log: an entry is taller than a button, so it lifts less. */
+html.tv .days li:focus { transform: none; }
+
+/* Quarters: a slim storage strip over a wall of posters. The number across is fixed: 5 at
+   1080p and up (960 CSS px at 2x, 1280 at 1.5x, 1920 at 1x), 4 below (960 at 1.33x, 1280 or 1366 at 1x). */
+html.tv .storage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 2.4rem; }
+html.tv .storage h2 { margin: 0; }
+html.tv .storage .askrow { margin: 0; }
+html.tv .storage .asked { max-width: 16rem; margin: 0; text-align: left; }
+html.tv .storage :is(.ask, .empty) { grid-column: 1 / -1; }
+/* The gauge's `.key` is its colour legend, not a letter key: undo that look. */
+html.tv .storage :is(.legend, .key) {
+  display: inline-flex; min-height: 0; margin: 0.4rem 1.4rem 0 0; border: 0; background: none;
+  color: var(--mist); font-weight: 600; cursor: auto;
+}
+html.tv .wall { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4rem; margin-top: 1.7rem; }
+@media (max-width: 1919px) and (max-resolution: 1.2dppx), (max-width: 1279px) and (max-resolution: 1.89dppx) {
+  html.tv .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Leaderboard. */
 html.tv .thumb { flex-basis: 2.6rem; width: 2.6rem; height: 3.9rem; }
 
 html.tv dialog.sheet { width: min(36rem, 90vw); }

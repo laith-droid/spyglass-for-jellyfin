@@ -30,3 +30,12 @@ export function detectTv({ ua, search, storage }) {
   if (saved === '1' || saved === '0') return saved === '1';
   return isFireTv(ua);
 }
+
+/** A marker attribute's value: there in TV mode, absent on a phone or computer. */
+export const tvOnly = (tv) => (tv ? '' : undefined);
+
+/**
+ * A Log entry's tabindex. On TV an entry takes focus itself, so the remote can stop on it; one with a link
+ * already has its stop, and off TV nothing changes.
+ */
+export const entryTabindex = (tv, link) => (tv && !link ? 0 : undefined);

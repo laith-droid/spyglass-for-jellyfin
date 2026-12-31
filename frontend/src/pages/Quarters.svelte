@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Quarters: the porthole (storage use, water level), the user's requests with their state
-  // (tagline + plain caption), and the titles aboard (each removable).
+  // Quarters: the porthole (storage use, water level) and the user's titles, each once: its state (tagline +
+  // plain caption), its size and Remove. TV mode shows a slim storage strip and a wall of posters instead
+  // (tv/TvWall.svelte), with nothing to remove.
   import {
     askForSpace,
     getDeckSetting,
@@ -17,11 +18,13 @@
   import { pollWhileVisible } from '../lib/poller.js';
   import RemoveSheet from '../lib/RemoveSheet.svelte';
   import Skeleton from '../lib/Skeleton.svelte';
+  import StorageBar from '../lib/StorageBar.svelte';
   import Thumb from '../lib/Thumb.svelte';
   import AnchorButton from '../lib/AnchorButton.svelte';
   import { anchorTarget } from '../lib/deck.js';
   import type { IconName } from '../lib/Icon.svelte';
   import Porthole from '../lib/Porthole.svelte';
+  import { quarterRows, sizeWords, type QuartersRow } from '../lib/quarters.js';
   import { requestWords } from '../lib/states';
   import { formatGB } from '../lib/storageBar.js';
   import { getPlayTarget, isAppleTouch, playLink, setPlayTarget, type PlayTarget } from '../lib/playTarget.js';
@@ -30,23 +33,10 @@
   import { installMethod, isStandalone } from '../lib/installGuide.js';
   import InstallScreen from '../lib/InstallScreen.svelte';
   import WelcomeGuide from '../lib/WelcomeGuide.svelte';
-  import { setContext } from 'svelte';
-  import { titlePath } from '../lib/titlePage.js';
-  import { heroData, STILL_ANCHOR } from '../tv/tvHero.js';
   import { tvMode, tvParts } from '../lib/tvSeam';
 
-  // TV mode: the hero shows the title the remote is on, and anchors are only marks (they are given on the
-  // title page).
   const tv = tvMode();
-  const TvHero = tv ? tvParts().TvHero : null;
-  if (tv) setContext(STILL_ANCHOR, true);
-
-  /** `data-hero` for a row, on TV only. */
-  function heroOf(movie: boolean, tmdbId: number | null, tvdbId: number | null, title: string) {
-    const id = movie ? tmdbId : tvdbId;
-    if (!tv || !id) return undefined;
-    return heroData(titlePath(movie ? 'movie' : 'series', id) ?? '', title);
-  }
+  const TvWall = tv ? tvParts().TvWall : null;
 
   // The account line at the bottom: who is signed in, and Sign out (moved here from the header).
   interface Props { name?: string; onSignOut?: () => void }
@@ -123,18 +113,10 @@
   let items = $state<LockerItem[] | null>(null);
   let error = $state('');
   let itemsError = $state('');
-  let removing = $state<LockerItem | null>(null);
+  let removing = $state<QuartersRow | null>(null);
   let requests = $state<RequestStatus[] | null>(null);
   let requestsError = $state('');
 
-  // Requests in the order people care about: moving, waiting, in trouble, done.
-  const ORDER: Record<RequestStatus['state'], number> = {
-    downloading: 0,
-    waiting: 1,
-    queued: 2,
-    failed: 3,
-    ready: 4,
-  };
   const STATUS_ICON: Record<RequestStatus['state'], IconName> = {
     queued: 'clock',
     downloading: 'sail',
@@ -142,14 +124,10 @@
     ready: 'check',
     failed: 'flare',
   };
-  let sorted = $derived(requests ? [...requests].sort((a, b) => ORDER[a.state] - ORDER[b.state]) : null);
-  // The hero before any row has had focus.
-  let firstHero = $derived.by(() => {
-    const r = sorted?.[0];
-    if (r) return heroOf(r.media_type === 'movie', r.tmdb_id, r.tvdb_id, r.title);
-    const item = items?.[0];
-    return item ? heroOf(item.kind === 'movie', item.tmdb_id, item.tvdb_id, item.title) : undefined;
-  });
+  // Both lists make one, so it waits for both, unless one of them cannot be had.
+  let rows = $derived(
+    (requests || requestsError) && (items || itemsError) && (requests || items) ? quarterRows(requests, items) : null,
+  );
   // Goes up each time something new is Boarded: the porthole sends up bubbles.
   let bubbles = $state(0);
 
@@ -222,7 +200,11 @@
     const landed = count(requests, 'waiting', 'ready') > count(previous, 'waiting', 'ready');
     // A title Jellyfin now lists for the guest: the bubbles celebrate it.
     if (count(requests, 'ready') > count(previous, 'ready')) bubbles += 1;
-    if (landed) await loadUsage();
+    // Its size is known now too.
+    if (landed) {
+      loadItems();
+      await loadUsage();
+    }
   }
 
   $effect(() => {
@@ -234,17 +216,19 @@
   });
 
   function closed(removed: boolean) {
+    const gone = removing;
     removing = null;
-    if (removed) {
+    if (removed && gone) {
+      // Off the list at once; the reloads below follow.
+      items = items?.filter((i) => i.id !== gone.owned_id) ?? null;
+      requests = requests?.filter((r) => quarterRows([r], null)[0].key !== gone.key) ?? null;
       loadUsage();
       loadItems();
       loadRequests();
     }
   }
 
-  function label(r: RequestStatus): string {
-    return r.media_type === 'season' ? `${r.title} · Season ${r.season_number}` : r.title;
-  }
+  const label = (r: QuartersRow) => (r.movie ? r.title : `${r.title} · Season ${r.season_number}`);
 </script>
 
 <!-- The gold anchor on a small poster's corner. A season's anchor is its show's. -->
@@ -255,15 +239,16 @@
   {/if}
 {/snippet}
 
-{#if TvHero && (sorted === null || items === null || sorted.length > 0 || items.length > 0)}
-  <TvHero fallback={firstHero} />
-{/if}
-
-<!-- data-tv-top: in TV mode, focus in here shows the page from the top, porthole included. -->
-<section data-tv-top>
+<!-- data-tv-top: in TV mode, focus in here shows the page from the top, storage included. -->
+<div data-tv-top>
+<section class="storage">
   <h2>Quarters</h2>
   {#if error}
     <p class="empty" role="alert">{error}</p>
+  {:else if usage && tv}
+    <div class="gauge"><StorageBar movies={usage.movies} tv={usage.tv} reserved={usage.reserved} budget={usage.budget} /></div>
+  {:else if tv}
+    <div class="gauge" aria-busy="true" aria-label="Loading storage use"><Skeleton height="3.6rem" /></div>
   {:else if usage}
     <Porthole movies={usage.movies} tv={usage.tv} reserved={usage.reserved} budget={usage.budget} {bubbles} />
   {:else}
@@ -273,11 +258,10 @@
     </div>
   {/if}
   {#if tv && spaceAsk === undefined}
-    <!-- The remote's first focus waits for this answer, so it does not land further down. -->
+    <!-- An empty Quarters starts the remote on this button, so its first focus waits for the answer. -->
     <span aria-busy="true" hidden></span>
   {:else if spaceAsk}
-    <!-- In TV mode this is where the remote starts, rather than on the first Remove. -->
-    <p class="asked" role="status" tabindex={tv ? 0 : undefined} data-tv-first={tv ? '' : undefined}>
+    <p class="asked" role="status">
       Asked for more space{spaceAsk.bytes ? ` · ${formatGB(spaceAsk.bytes)}` : ''}. An admin will answer in your Log.
     </p>
   {:else if spaceAsk === null}
@@ -306,47 +290,58 @@
 </section>
 
 <section>
-  <h3>Requests</h3>
+  {#if TvWall}
+    {#if rows?.length}<p class="hint">Remove titles on your phone or computer.</p>{/if}
+  {:else}
+    <h3>Your titles</h3>
+  {/if}
   {#if requestsError}
     <p class="empty" role="status">{requestsError}</p>
   {/if}
-  {#if sorted === null}
-    {#if !requestsError}
-      <div class="stack" aria-busy="true" aria-label="Loading requests">
-        <Skeleton height="3.2rem" />
-        <Skeleton height="3.2rem" />
+  {#if itemsError && itemsError !== requestsError}
+    <p class="empty" role="alert">{itemsError}</p>
+  {/if}
+  {#if rows === null}
+    {#if !requestsError || !itemsError}
+      <div class={tv ? 'wall' : 'stack'} aria-busy="true" aria-label="Loading your titles">
+        {#if tv}
+          {#each { length: 5 } as _}<Skeleton height="22rem" />{/each}
+        {:else}
+          <Skeleton height="5rem" />
+          <Skeleton height="5rem" />
+        {/if}
       </div>
     {/if}
-  {:else if sorted.length === 0}
-    <p class="empty">Nothing requested yet. Use the Spyglass to find something.</p>
+  {:else if rows.length === 0}
+    <p class="empty">Your quarters are empty. Use the Spyglass to find something.</p>
+  {:else if TvWall}
+    <TvWall {rows} />
   {:else}
-    <ul class="requests">
-      {#each sorted as r, index (r.id)}
+    <ul class="titles">
+      {#each rows as r, index (r.key)}
         {@const w = requestWords(r)}
-        <li
-          class="card-panel fade-in"
-          style:--step={Math.min(index, 5)}
-          data-hero={heroOf(r.media_type === 'movie', r.tmdb_id, r.tvdb_id, r.title)}
-        >
+        {@const size = sizeWords(r)}
+        <li class="card-panel fade-in" style:--step={Math.min(index, 5)}>
           <span class="art">
-            <Thumb src={r.poster_url} icon={STATUS_ICON[r.state]} tone={w.tone} />
+            <Thumb src={r.thumb} icon={STATUS_ICON[r.state]} tone={w.tone} />
             <!-- Only what is on the server: still on its way gets none. -->
-            {@render anchor(r.state === 'ready', r.media_type === 'movie', r.tmdb_id, r.tvdb_id)}
+            {@render anchor(r.state === 'ready', r.movie, r.tmdb_id, r.tvdb_id)}
           </span>
           <div class="body">
-            <!-- Only the show title shrinks to an ellipsis; "· Season N" always stays visible.
+            <!-- The whole name shows, wrapped as needed; "· Season N" moves to the next line in one piece.
                  Ready and listed in Jellyfin: the title opens it there. -->
             <WatchLink hit={r} target={openTarget} onchoose={() => (choosingFor = r)} label={label(r)}>
               <span class="title">
-                <span class="name">{r.title}</span>{#if r.media_type === 'season'}<span class="season"
-                    >{` · Season ${r.season_number}`}</span
-                  >{/if}
+                <span class="name">{r.title}</span>{#if !r.movie}{' '}<span class="season">{`· Season ${r.season_number}`}</span>{/if}
               </span>
             </WatchLink>
             <!-- A new state surfaces once. Progress updates move just the wake. -->
             {#key r.state}
               <div class="status">
-                <span class="tagline {w.tone}">{w.tagline}</span>
+                <span class="line">
+                  <span class="tagline {w.tone}">{w.tagline}</span>
+                  {#if size}<span class="size">{size}</span>{/if}
+                </span>
                 <span class="caption">{w.caption}</span>
                 {#if r.state === 'downloading'}
                   <span class="voyage" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={r.progress ?? 0}
@@ -357,46 +352,15 @@
               </div>
             {/key}
           </div>
+          {#if r.owned_id !== null}
+            <button class="btn remove" onclick={() => (removing = r)} aria-label={`Remove ${r.title}${r.movie ? '' : `, season ${r.season_number}`}`}>Remove</button>
+          {/if}
         </li>
       {/each}
     </ul>
   {/if}
 </section>
-
-<section>
-  <h3>Aboard</h3>
-  {#if itemsError}
-    <p class="empty" role="alert">{itemsError}</p>
-  {:else if items && items.length === 0}
-    <p class="empty">Your quarters are empty. Use the Spyglass to find something.</p>
-  {:else if items}
-    <ul class="items fade-in">
-      {#each items as item (item.id)}
-        <li data-hero={heroOf(item.kind === 'movie', item.tmdb_id, item.tvdb_id, item.title)}>
-          <span class="art">
-            <Thumb src={item.poster_url} />
-            {@render anchor(!!item.play_url, item.kind === 'movie', item.tmdb_id, item.tvdb_id)}
-          </span>
-          <!-- The title opens it in Jellyfin; Remove stays its own button beside it. -->
-          <WatchLink
-            hit={item}
-            target={openTarget}
-            onchoose={() => (choosingFor = item)}
-            label={item.kind === 'season' ? `${item.title} · Season ${item.season_number}` : item.title}
-          >
-            <span class="title">
-              <span class="label">{item.title}</span>{#if item.kind === 'season'}<span class="muted">{` · Season ${item.season_number}`}</span>{/if}
-            </span>
-          </WatchLink>
-          <span class="muted">{formatGB(item.size)}</span>
-          <button class="btn remove" onclick={() => (removing = item)} aria-label={`Remove ${item.title}${item.kind === 'season' ? `, season ${item.season_number}` : ''}`}>Remove</button>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <div class="stack" aria-busy="true" aria-label="Loading titles"><Skeleton height="2.5rem" /></div>
-  {/if}
-</section>
+</div>
 
 <section>
   <label class="deck-name" class:saved={showNameSaved}>
@@ -443,8 +407,11 @@
   </section>
 {/if}
 
-{#if removing}
-  <RemoveSheet item={removing} onclose={closed} />
+{#if removing && removing.owned_id !== null}
+  <RemoveSheet
+    item={{ id: removing.owned_id, kind: removing.movie ? 'movie' : 'season', title: removing.title, season_number: removing.season_number }}
+    onclose={closed}
+  />
 {/if}
 
 {#if choosingFor}
@@ -466,13 +433,9 @@
   /* The anchor hangs off the small poster's corner, so most of the picture stays visible. */
   .art { position: relative; flex: none; display: flex; }
   .corner { position: absolute; top: -12px; right: -14px; z-index: 1; }
-  /* TV's mark is wider: it grows leftwards from the poster's edge, so it never covers the title beside it. */
-  :global(html.tv) .corner { right: 0; }
   /* Ask for more space: a quiet button under the porthole, a small form when open. */
   .askrow { display: flex; justify-content: center; margin-top: 0.75rem; }
   .asked { text-align: center; color: var(--mist); font-size: 0.85rem; margin: 0.75rem 0 0; }
-  /* TV mode's focus ring hugs the words. */
-  :global(html.tv) .asked { width: fit-content; margin-inline: auto; border-radius: 8px; }
   .ask { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
   .ask label { display: grid; gap: 0.3rem; font-weight: 600; color: var(--mist); font-size: 0.85rem; }
   .ask .gb input { width: 8rem; }
@@ -481,18 +444,17 @@
   .ask .error { margin: 0; }
   .ask .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .ask .hint { margin: 0; color: var(--mist); font-size: 0.8rem; }
-  .requests { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
-  .requests li { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-  .requests .body, .status { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
-  .requests .body { flex: 1; min-width: 0; }
-  .requests li:has(.sailing) { background: linear-gradient(110deg, #0e354d, var(--deep)); border-color: #225675; }
-  .requests li:has(.capsized) { background: linear-gradient(110deg, #2c202c, var(--deep)); border-color: #563343; }
-  .requests li:has(.boarded) { background: linear-gradient(110deg, #102e34, var(--deep)); border-color: #21484f; }
+  .titles { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+  .titles li { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+  .titles .body, .status { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  .titles .body { flex: 1; min-width: 0; }
+  .titles li:has(.sailing) { background: linear-gradient(110deg, #0e354d, var(--deep)); border-color: #225675; }
+  .titles li:has(.capsized) { background: linear-gradient(110deg, #2c202c, var(--deep)); border-color: #563343; }
+  .titles li:has(.boarded) { background: linear-gradient(110deg, #102e34, var(--deep)); border-color: #21484f; }
   .sailing { color: #51cefa; }
   .status .caption { font-variant-numeric: tabular-nums; }
-  .requests .title { display: flex; min-width: 0; font-weight: 700; margin-bottom: 0.2rem; }
-  .requests .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .requests .season { flex-shrink: 0; white-space: pre; color: var(--mist); font-weight: 600; }
+  .titles .title { min-width: 0; overflow-wrap: anywhere; font-weight: 700; margin-bottom: 0.2rem; }
+  .titles .season { white-space: nowrap; color: var(--mist); font-weight: 600; }
   /* Download progress as a boat's wake across the water. */
   .voyage { display: block; height: 6px; margin-top: 0.45rem; border-radius: 3px; background: #0a1826; overflow: hidden; }
   .wake {
@@ -509,18 +471,19 @@
     .wake { transition: transform var(--scene-duration) var(--ease-gauge); }
     @starting-style { .wake { transform: scaleX(0); } }
   }
-  .items { list-style: none; margin: 0; padding: 0; }
-  .items li {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0;
-    border-bottom: 1px solid var(--line);
+  .status .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+  .status .size { color: var(--mist); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .remove { flex: none; font-size: 0.8rem; padding: 0.3rem 0.8rem; }
+  /* Phones: the name gets the card's full width, with Remove beside the status under it. */
+  @media (max-width: 599px) {
+    .titles li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.15rem 0.75rem; }
+    .titles .art { grid-row: 1 / 3; }
+    .titles .body { display: contents; }
+    .titles .body > :global(:first-child) { grid-column: 2 / -1; }
+    .titles .status { grid-column: 2; grid-row: 2; }
+    .titles li:not(:has(.remove)) .status { grid-column: 2 / -1; }
+    .titles .remove { grid-column: 3; grid-row: 2; align-self: center; }
   }
-  .items .title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-  .muted { color: var(--mist); font-size: 0.85rem; font-weight: 500; }
-  .items .muted { white-space: nowrap; }
-  .remove { font-size: 0.8rem; padding: 0.3rem 0.8rem; }
   /* Open titles in: a small three-choice setting, iPhone and iPad only. */
   .play-target { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; border: 0; margin: 0; padding: 0; }
   .play-target legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; color: var(--mist); font-size: 0.85rem; }
