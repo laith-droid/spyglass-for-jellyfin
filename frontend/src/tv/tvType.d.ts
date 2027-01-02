@@ -1,3 +1,6 @@
-export function isSearchBox(el: Element | null | undefined): boolean;
-export function rest(box: HTMLInputElement): void;
-export function enter(box: HTMLInputElement, code: string): void;
+export const READY: number;
+export type TypeBox = HTMLInputElement | HTMLTextAreaElement;
+export function isTypeBox(el: Element | null | undefined): el is TypeBox;
+export function rest(box: TypeBox): void;
+export function wake(box: TypeBox, isFocused?: () => boolean): void;
+export function enter(box: TypeBox, code: string): void;

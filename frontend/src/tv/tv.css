@@ -230,6 +230,7 @@ html.tv .flare-page fieldset { display: grid; grid-template-columns: repeat(2, m
 html.tv .flare-page legend { grid-column: 1 / -1; }
 html.tv .flare-page .choice { min-height: 2.6rem; }
 html.tv .flare-page textarea { height: 4.4rem; resize: none; }
+html.tv .flare-page .send[aria-disabled='true'] { opacity: 0.72; }
 
 /* Log: an entry is taller than a button, so it lifts less. */
 html.tv .days li:focus { transform: none; }

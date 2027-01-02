@@ -1,60 +1,58 @@
-// The TV search boxes: no keyboard until Select, and the keyboard's Done closes it with focus left on the box.
+// The boxes typed in on TV: moving onto one opens no keyboard, Select does, and closing it leaves focus on the box.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { enter, isSearchBox, rest } from '../src/tv/tvType.js';
+import { enter, isTypeBox, READY, rest, wake } from '../src/tv/tvType.js';
 
 function box(value = '') {
-  const attrs = { inputmode: 'none', 'data-tv-search': '' };
+  const attrs = { inputmode: 'none', 'data-tv-type': '' };
   const log = [];
-  return {
+  const b = {
     value,
     log,
     hasAttribute: (n) => n in attrs,
-    getAttribute: (n) => attrs[n],
-    setAttribute: (n, v) => ((attrs[n] = v), log.push(v)),
-    blur: () => log.push('blur'),
-    focus: () => log.push('focus'),
-    setSelectionRange: (a, b) => log.push(`caret ${a} ${b}`),
+    getAttribute: (n) => attrs[n] ?? null,
+    setAttribute: (n, v) => (attrs[n] = v),
+    removeAttribute: (n) => delete attrs[n],
+    // tvNav rests a box on focusout.
+    blur: () => (log.push('blur'), rest(b)),
+    focus: () => log.push(`focus ${attrs.inputmode ?? 'open'}`),
+    setSelectionRange: (from, to) => log.push(`caret ${from} ${to}`),
   };
+  return b;
 }
 
 test('only the marked boxes count', () => {
-  assert.equal(isSearchBox(box()), true);
-  assert.equal(isSearchBox({ hasAttribute: () => false }), false);
-  assert.equal(isSearchBox(null), false);
+  assert.equal(isTypeBox(box()), true);
+  assert.equal(isTypeBox({ hasAttribute: () => false }), false);
+  assert.equal(isTypeBox(null), false);
 });
 
-test('Select opens the keyboard: focus leaves, the mode changes, focus returns', () => {
-  const b = box('dune');
-  enter(b, 'NumpadEnter');
-  assert.deepEqual(b.log, ['blur', 'search', 'focus', 'caret 4 4']);
-});
-
-test("the keyboard's Done closes it and stays on the box", () => {
+test('focus arrives with no keyboard, then the box is ready for a Select the page never hears', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = box();
-  enter(b, 'Enter');
-  b.log.length = 0;
-  enter(b, '');
-  assert.deepEqual(b.log, ['blur', 'none', 'focus']);
-});
-
-test('Select after Back closed the keyboard opens it again', () => {
-  const b = box();
-  enter(b, 'Enter');
-  b.log.length = 0;
-  enter(b, 'Enter');
-  assert.equal(b.getAttribute('inputmode'), 'search');
-});
-
-test('a Select without a code still opens a resting box', () => {
-  const b = box();
-  enter(b, '');
-  assert.equal(b.getAttribute('inputmode'), 'search');
-});
-
-test('leaving the box rests it', () => {
-  const b = box();
-  enter(b, 'Enter');
-  rest(b);
+  wake(b, () => true);
   assert.equal(b.getAttribute('inputmode'), 'none');
+  t.mock.timers.tick(READY);
+  assert.equal(b.getAttribute('inputmode'), null);
+});
+
+test('passing over the box leaves it resting', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = box();
+  wake(b, () => false);
+  t.mock.timers.tick(READY);
+  assert.equal(b.getAttribute('inputmode'), 'none');
+});
+
+test('a Select that does reach the page opens the keyboard by focusing again', () => {
+  const b = box('dune');
+  enter(b, 'Select');
+  assert.deepEqual(b.log, ['blur', 'focus open', 'caret 4 4']);
+});
+
+test("the keyboard's own Enter closes it and stays on the box", () => {
+  const b = box('dune');
+  b.removeAttribute('inputmode');
+  enter(b, '');
+  assert.deepEqual(b.log, ['blur', 'focus none']);
 });

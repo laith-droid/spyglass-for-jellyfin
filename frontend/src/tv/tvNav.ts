@@ -7,7 +7,7 @@ import { direction, distance, isBackKey, nextFocus, sameAgain, type Direction, t
 import { handleBack } from './tvBack.js';
 import { createRepeat, SETTLE } from './tvRepeat.js';
 import { ROW_SELECTOR, trackOffset } from './rowScroll.js';
-import { enter, isSearchBox, rest } from './tvType.js';
+import { enter, isTypeBox, rest, wake } from './tvType.js';
 import { closeAsked, railAsk } from './tvState';
 
 declare global {
@@ -257,8 +257,8 @@ function move(dir: Direction) {
 
 /** True when the arrow still has somewhere to go inside a text field. */
 function movesCaret(el: Element | null, dir: Direction) {
-  // A search box is edited on the keyboard, which has its own arrows; here they always move on.
-  if (isSearchBox(el)) return false;
+  // These are edited on the keyboard, which has its own arrows; here they always move on.
+  if (isTypeBox(el)) return false;
   const text =
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(text|search|password|email|url)$/.test(el.type));
   if (!text || (el instanceof HTMLInputElement && (dir === 'up' || dir === 'down'))) return false;
@@ -329,7 +329,7 @@ function onKey(event: KeyboardEvent) {
   } else if (event.key === 'Enter') {
     if (active instanceof HTMLElement) remember(active);
     // Links and buttons answer Select by themselves; these do not.
-    if (active instanceof HTMLInputElement && isSearchBox(active)) {
+    if (isTypeBox(active)) {
       event.preventDefault();
       if (!event.repeat) enter(active, event.code);
     } else if (active instanceof HTMLInputElement && (active.type === 'checkbox' || active.type === 'radio')) {
@@ -350,6 +350,7 @@ function onKey(event: KeyboardEvent) {
 
 function onFocus(event: FocusEvent) {
   const el = event.target as HTMLElement;
+  if (isTypeBox(el)) wake(el);
   // However focus crossed (an arrow, or the Seasons button), going back returns there.
   const from = event.relatedTarget as HTMLElement | null;
   if (from && paneOf(from) && paneOf(el) && paneOf(from) !== paneOf(el)) crossedFrom = from;
@@ -404,7 +405,8 @@ export function startTvNav() {
   addEventListener('keydown', onKey, true);
   addEventListener('focusin', onFocus);
   addEventListener('focusout', (e) => {
-    if (isSearchBox(e.target as Element)) rest(e.target as HTMLInputElement);
+    const el = e.target as Element;
+    if (isTypeBox(el)) rest(el);
   });
   addEventListener('hashchange', onHash);
   new MutationObserver(schedule).observe(document.body, {

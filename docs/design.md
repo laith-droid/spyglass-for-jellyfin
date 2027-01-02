@@ -275,9 +275,11 @@ The same app with a 10-foot layout, on when the user agent names a Fire TV model
   first control. Up and down never lead between the page and the rail.
 - 5% safe area on every edge. 1rem is 24 px at 1080p. Poster rows scroll sideways.
 - No text under 24 px at 1080p; new smaller text goes on the floor list in `tv.css`.
-- The search boxes (Search, and Flare's "Search the library") open the Fire TV keyboard on Select only, never
-  when the D-pad moves onto them. Done or Back closes it and leaves focus on the box. The letter grid stays
+- The text boxes (Search, and Flare's "Search the library" and note) open the Fire TV keyboard on Select only, never
+  when the D-pad moves onto them. Done, Next or Back closes it and leaves focus on the box. The letter grid stays
   under the Search box for quick edits.
+- A button that is not ready yet still takes the remote's focus (`aria-disabled`, not `disabled`), and says what
+  is missing. Pressed, it goes there. So far: Flare's "Send up a flare".
 - Arrows move to the nearest control that way, Select activates. Focus is a light ring with a glow and a
   slight lift, never colour alone, and is never left on nothing.
 - **Quarters** is a slim storage strip (bar, numbers, "Ask for more space") over a wall of posters with a fixed

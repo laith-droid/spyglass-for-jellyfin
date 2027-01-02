@@ -714,7 +714,7 @@
       <input
         type="search"
         inputmode="none"
-        data-tv-search
+        data-tv-type
         enterkeyhint="done"
         placeholder="Type or say a title"
         aria-label="Search movies, TV shows and actors"

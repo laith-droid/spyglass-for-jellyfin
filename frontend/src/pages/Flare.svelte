@@ -20,7 +20,7 @@
   import { isBurning, ISSUES, issueWords, ticketWords } from '../lib/states';
   import { tvMode } from '../lib/tvSeam';
 
-  // On TV the search box opens the keyboard on Select only (tv/tvType.js).
+  // On TV the search box and the note open the keyboard on Select only (tv/tvType.js).
   const tv = tvMode();
 
   const NOTE_MAX = 500;
@@ -138,9 +138,28 @@
     return scope === 'series' ? picked.id : scope === 'season' ? seasonId : episodeId;
   });
 
+  // What is still needed before it can be sent.
+  let missing = $derived(
+    !itemId && !chosen.length
+      ? 'Pick a title and tick at least one problem to send.'
+      : !itemId
+        ? 'Pick a title to send.'
+        : !chosen.length
+          ? 'Tick at least one problem to send.'
+          : '',
+  );
+  // The line above the button. Only TV names everything: phones and computers only mention the problem.
+  let hint = $derived(tv ? missing : chosen.length ? '' : 'Tick at least one problem to send.');
+
   async function submit(ev: SubmitEvent) {
     ev.preventDefault();
-    if (!itemId || !chosen.length || sending) return;
+    if (sending) return;
+    if (missing) {
+      // Only on TV, where the button can be pressed too early: go to what is missing.
+      const first = itemId ? 'input[type="checkbox"]' : 'input[type="search"], [data-tv-back]';
+      (ev.currentTarget as HTMLFormElement).querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
+      return;
+    }
     sending = true;
     formError = '';
     try {
@@ -249,7 +268,7 @@
       <label>
         Title
         <input type="search" bind:value={query} placeholder="Search the library" autocomplete="off"
-          inputmode={tv ? 'none' : undefined} data-tv-search={tv ? '' : undefined} enterkeyhint={tv ? 'done' : undefined} />
+          inputmode={tv ? 'none' : undefined} data-tv-type={tv ? '' : undefined} enterkeyhint={tv ? 'done' : undefined} />
       </label>
       {#if searchError}<p class="error" role="alert">{searchError}</p>{/if}
       {#if searching && titles === null}
@@ -279,15 +298,17 @@
 
     <label>
       Note (optional)
-      <textarea bind:value={note} maxlength={NOTE_MAX} rows="3" placeholder="e.g. which language"></textarea>
+      <textarea bind:value={note} maxlength={NOTE_MAX} rows="3" placeholder="e.g. which language"
+        inputmode={tv ? 'none' : undefined} data-tv-type={tv ? '' : undefined} enterkeyhint={tv ? 'done' : undefined}></textarea>
     </label>
     <span class="count">{note.length}/{NOTE_MAX}</span>
 
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
     {#if sent && !sentShown}<p class="ok" role="status">{sent}</p>{/if}
-    {#if !chosen.length}<p class="hint" id="flare-hint">Tick at least one problem to send.</p>{/if}
-    <button type="submit" class="btn primary send" disabled={!itemId || !chosen.length || sending}
-      aria-describedby={chosen.length ? undefined : 'flare-hint'}>
+    {#if hint}<p class="hint" id="flare-hint">{hint}</p>{/if}
+    <!-- A remote can't land on a disabled button, so on TV it only says it is not ready. -->
+    <button type="submit" class="btn primary send" disabled={!tv && (!!missing || sending)}
+      aria-disabled={tv && (!!missing || sending) ? 'true' : undefined} aria-describedby={hint ? 'flare-hint' : undefined}>
       {sending ? 'Sending…' : 'Send up a flare'}
     </button>
   </form>

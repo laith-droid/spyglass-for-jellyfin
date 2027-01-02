@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.1 (2027-01-02)
+
+- Fixed on TV: Select opens the TV's keyboard in the search box, in Flare's title box and in its note. On a Fire TV
+  nothing opened, so a flare could not be filled in
+- Fixed on TV: the remote reaches "Send up a flare" every time. Pressed too early, it goes to what is missing
+
 ## 1.20.0 (2026-12-31)
 
 - Changed: Quarters shows each title once. Requests and Aboard are one list with the status, the size and Remove
