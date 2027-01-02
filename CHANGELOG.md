@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20.2 (2027-01-02)
+
+- **Security:** updated the image library Pillow to 13.1.0, which fixes CVE-2026-137940 and other flaws. Spyglass uses it
+  only for its own two pictures in the guest guide PDF, so earlier versions were not exposed. Update as usual
+
 ## 1.20.1 (2027-01-02)
 
 - Fixed on TV: Select opens the TV's keyboard in the search box, in Flare's title box and in its note. On a Fire TV
